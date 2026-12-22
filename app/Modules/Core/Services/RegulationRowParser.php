@@ -16,7 +16,7 @@ final class RegulationRowParser
 {
     /** Kolom di README bagian "Bentuk file data", dengan jenis isinya. */
     private const array COLUMNS = [
-        'kode' => 'teks',
+        'kode' => 'kode',
         'parameter' => 'teks',
         'kategori' => 'teks',
         'nilai' => 'desimal',
@@ -35,6 +35,10 @@ final class RegulationRowParser
     private const array REQUIRED = [
         'kode', 'nilai', 'satuan', 'berlaku_sejak', 'dasar_hukum', 'diverifikasi_oleh', 'tanggal_verifikasi',
     ];
+
+    /** \p{Z} pemisah, \p{C} kendali dan format. Sisanya karakter tak terlihat yang di Unicode tergolong huruf, tanda, atau simbol. */
+    private const string INVISIBLE = '/[\p{Z}\p{C}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180D}\x{180F}'
+        .'\x{2800}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{1D159}\x{E0100}-\x{E01EF}]/u';
 
     /**
      * @return RegulationRow|non-empty-list<string> Baris yang bersih, atau daftar masalahnya.
@@ -101,10 +105,20 @@ final class RegulationRowParser
         }
 
         return match ($type) {
+            // Bukan "=== 1", karena preg_match() mengembalikan false untuk UTF-8 yang rusak.
+            'kode' => match (true) {
+                ! is_string($value) => 'harus teks',
+                preg_match(self::INVISIBLE, $value) !== 0 => 'tidak boleh berisi spasi atau karakter tak terlihat',
+                default => null,
+            },
             'desimal' => $this->isDecimal($value) ? null : 'harus teks desimal, misalnya "2.5"',
             'tanggal' => $this->isDate($value) ? null : 'harus tanggal kalender yang sah berbentuk YYYY-MM-DD',
             'daftar' => $this->listProblem($value),
-            default => is_string($value) ? null : 'harus teks',
+            default => match (true) {
+                ! is_string($value) => 'harus teks',
+                $this->isBlank($value) => 'berisi teks kosong, kolom kosong harus ditulis null',
+                default => null,
+            },
         };
     }
 
@@ -143,9 +157,13 @@ final class RegulationRowParser
         return mb_trim($value) === '';
     }
 
-    /** Karakter kendali ditulis sebagai escape, supaya pesan aman dicetak ke terminal dan log. */
+    /** Spasi dan karakter tak terlihat ditulis sebagai escape, supaya kelihatan dan aman dicetak ke terminal dan log. */
     private function printable(string $value): string
     {
-        return addcslashes($value, "\0..\37\177");
+        $value = addcslashes($value, "\0..\37\177");
+        $escape = fn (array $match): string => sprintf('\u{%04X}', mb_ord($match[0], 'UTF-8'));
+
+        // null berarti UTF-8 rusak, jadi byte di luar ASCII ditulis sebagai oktal.
+        return preg_replace_callback(self::INVISIBLE, $escape, $value) ?? addcslashes($value, "\200..\377");
     }
 }

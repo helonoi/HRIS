@@ -55,6 +55,7 @@ describe('baris yang diterima', function () {
         'berlaku satu hari' => [['berlaku_sampai' => '2027-01-01']],
         'tanggal kabisat' => [['berlaku_sampai' => '2028-02-29']],
         'teks "0"' => [['kode' => '0', 'satuan' => '0', 'diverifikasi_oleh' => ['0']]],
+        'kode dengan huruf beraksen dan tanda baca' => [['kode' => "contoh.TARIF_2-b/\u{E9}e\u{301}"]],
         'semua kolom opsional null' => [array_fill_keys(
             ['parameter', 'kategori', 'batas_bawah', 'batas_atas', 'satuan_batas', 'sumber', 'berlaku_sampai'], null,
         )],
@@ -138,6 +139,37 @@ describe('baris yang ditolak', function () {
         'daftar' => [[], 'harus teks'],
         'NUL' => ["\0", 'berisi karakter NUL'],
     ]);
+
+    it('menolak teks kosong di kolom opsional', function (string $kolom, string $kosong) {
+        expect(periksaBaris(barisContoh([$kolom => $kosong])))
+            ->toBe(["contoh.tarif: kolom '{$kolom}' berisi teks kosong, kolom kosong harus ditulis null"]);
+    })->with(['parameter', 'kategori', 'satuan_batas', 'sumber'])->with(['', ' ', "\n\u{A0}"]);
+
+    it('menolak spasi dan karakter tak terlihat di kode, dan menampilkannya di pesan', function (string $karakter, string $tampil) {
+        $masalah = "kolom 'kode' tidak boleh berisi spasi atau karakter tak terlihat";
+
+        expect(periksaBaris(barisContoh(['kode' => "{$karakter}contoh.a"])))->toBe(["{$tampil}contoh.a: {$masalah}"])
+            ->and(periksaBaris(barisContoh(['kode' => "contoh{$karakter}.a"])))->toBe(["contoh{$tampil}.a: {$masalah}"])
+            ->and(periksaBaris(barisContoh(['kode' => "contoh.a{$karakter}"])))->toBe(["contoh.a{$tampil}: {$masalah}"]);
+    })->with([
+        'spasi' => [' ', '\u{0020}'],
+        'tab' => ["\t", '\t'],
+        'baris baru' => ["\n", '\n'],
+        'spasi tanpa putus' => ["\u{A0}", '\u{00A0}'],
+        'spasi lebar nol' => ["\u{200B}", '\u{200B}'],
+        'BOM' => ["\u{FEFF}", '\u{FEFF}'],
+        'pembalik arah teks' => ["\u{202E}", '\u{202E}'],
+        // Empat berikut di luar kategori Unicode untuk pemisah dan kendali.
+        'pengisi Hangul' => ["\u{3164}", '\u{3164}'],
+        'braille kosong' => ["\u{2800}", '\u{2800}'],
+        'variation selector' => ["\u{FE0F}", '\u{FE0F}'],
+        'lainnya' => ["\u{034F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180B}\u{180D}\u{180F}\u{FE00}\u{FFA0}\u{1D159}\u{E0100}\u{E01EF}", '\u{034F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180B}\u{180D}\u{180F}\u{FE00}\u{FFA0}\u{1D159}\u{E0100}\u{E01EF}'],
+        'UTF-8 rusak' => ["\xFF", '\377'],
+    ]);
+
+    it('mendahulukan masalah NUL di kode', function () {
+        expect(periksaBaris(barisContoh(['kode' => "a\0 b"])))->toBe(["a\\000\\u{0020}b: kolom 'kode' berisi karakter NUL"]);
+    });
 
     it('melaporkan semua kesalahan sekaligus tanpa masalah turunan', function () {
         $baris = barisContoh([
