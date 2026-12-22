@@ -81,7 +81,11 @@ aturan berikut berlaku tanpa pengecualian.
   PR. Jangan memperluas lingkup diam-diam.
 - Usahakan PR kecil, kira-kira di bawah 400 baris berubah, supaya manusia sanggup mereviewnya.
 - Tutup setiap PR dengan ringkasan bahasa Indonesia sederhana: apa yang berubah, cara mengujinya,
-  dan risikonya. Cantumkan kode parameter regulasi yang dipakai.
+  dan risikonya. Cantumkan kode parameter regulasi yang dipakai. Ikuti susunan
+  `.github/pull_request_template.md`, juga bila PR dibuat lewat API.
+- Workflow `pelemahan-tes` menggagalkan PR yang melemahkan tes (aturan nomor 5) sampai ada label
+  `approved:test-change`, atau `approved:accountant` untuk kasus uji payroll. Agent tidak memasang
+  kedua label itu atas inisiatif sendiri. Tulis alasannya di PR dan tunggu keputusan manusia.
 - Beri label `pii` bila menyentuh data pribadi, `migration` bila ada migrasi, dan `regulasi` bila
   memakai parameter regulasi.
 - Keputusan proyek dan latar belakangnya dicatat manusia di Docmost internal. Tugas non-kode
