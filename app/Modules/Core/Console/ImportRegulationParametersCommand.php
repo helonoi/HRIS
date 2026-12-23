@@ -10,7 +10,7 @@ use App\Modules\Core\Exceptions\RegulationImportFailed;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** Didaftarkan di routes/console.php, karena Laravel tidak mencari perintah di folder modul. */
+/** Didaftarkan oleh ModuleServiceProvider, seperti semua perintah di Console/ milik modul. */
 final class ImportRegulationParametersCommand extends Command
 {
     /** File bawaan, relatif terhadap folder database. Dipakai juga oleh RegulationParameterSeeder. */
