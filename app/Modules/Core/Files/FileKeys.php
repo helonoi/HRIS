@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Files;
 
+use App\Modules\Core\Encryption\OtherKeys;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Encryption\Encrypter;
@@ -53,16 +54,26 @@ final readonly class FileKeys
 
     private function encrypter(): Encrypter
     {
-        $encrypter = new Encrypter($this->parse('FILES_KEY', $this->read('key')), self::CIPHER);
+        $keys = ['FILES_KEY' => $this->parse('FILES_KEY', $this->read('key'))];
         $previous = $this->read('previous_keys');
-        $previousKeys = [];
 
         // Bukan array_map(), karena semua kunci lama akan ikut di stack trace sebagai argumennya.
-        foreach ($previous === '' ? [] : explode(',', $previous) as $key) {
-            $previousKeys[] = $this->parse('FILES_PREVIOUS_KEYS', $key);
+        foreach ($previous === '' ? [] : explode(',', $previous) as $position => $key) {
+            $keys['FILES_PREVIOUS_KEYS urutan ke-'.($position + 1)] = $this->parse('FILES_PREVIOUS_KEYS', $key);
         }
 
-        return $encrypter->previousKeys($previousKeys);
+        // Kunci lama yang sama dengan FILES_KEY dibiarkan, karena tidak berbahaya.
+        $others = OtherKeys::load($this->config, 'FILES_');
+
+        foreach ($keys as $name => $key) {
+            $same = array_search($key, $others, true);
+
+            if ($same !== false) {
+                throw new FileCipherFailed("{$name} sama dengan {$same}");
+            }
+        }
+
+        return new Encrypter($keys['FILES_KEY'], self::CIPHER)->previousKeys(array_values(array_slice($keys, 1)));
     }
 
     private function read(string $name): string
