@@ -28,13 +28,7 @@ final class PiiKeys
             $keys[$name] = self::decode($name, trim($text));
         }
 
-        $seen = [];
-        // Kunci aplikasi dibaca longgar seperti di EncryptionServiceProvider, lalu dibandingkan byte-nya.
-        foreach ([config('app.key'), ...(array) config('app.previous_keys')] as $position => $text) {
-            $name = $position === 0 ? 'APP_KEY' : "APP_PREVIOUS_KEYS urutan ke-{$position}";
-            $isEncoded = str_starts_with((string) $text, self::PREFIX);
-            $seen[$name] = $isEncoded ? base64_decode(substr($text, strlen(self::PREFIX))) : $text;
-        }
+        $seen = OtherKeys::load(config(), 'PII_');
 
         foreach ($keys as $name => $key) {
             $same = array_search($key, $seen, true);
