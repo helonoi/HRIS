@@ -15,7 +15,7 @@ use Brick\Math\BigDecimal;
 final class RegulationRowParser
 {
     /** Kolom di README bagian "Bentuk file data", dengan jenis isinya. */
-    private const array COLUMNS = [
+    public const array COLUMNS = [
         'kode' => 'kode',
         'parameter' => 'teks',
         'kategori' => 'teks',

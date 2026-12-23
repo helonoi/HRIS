@@ -16,6 +16,9 @@ final class RegulationFileParser
 {
     private const int SCHEMA = 1;
 
+    /** 'skema', 'jumlah', dan 'parameter'. */
+    private const int ENVELOPE_KEYS = 3;
+
     /**
      * @return non-empty-list<RegulationRow> Semua baris, dalam urutan file.
      *
@@ -52,6 +55,11 @@ final class RegulationFileParser
         }
 
         array_push($problems, ...$this->overlapProblems($rows), ...$this->caseProblems($rows));
+
+        // Hanya bila belum ada masalah lain, karena kolom yang kurang atau berlebih ikut mengubah jumlah kunci.
+        if ($problems === []) {
+            $problems = $this->keyCountProblems($json, count($rows));
+        }
 
         // $rows hanya bisa kosong bila sudah ada masalah.
         if ($problems !== [] || $rows === []) {
@@ -93,6 +101,28 @@ final class RegulationFileParser
         }
 
         return $problems;
+    }
+
+    /**
+     * Dihitung dari teks aslinya, karena json_decode() membuang kunci ganda tanpa pemberitahuan.
+     *
+     * @param  string  $json  JSON yang sah.
+     * @return list<string>
+     */
+    private function keyCountProblems(string $json, int $rowCount): array
+    {
+        // Di JSON yang sah, teks yang diikuti titik dua pasti kunci. Teks lain ikut dicocokkan supaya isinya terlewati.
+        if (preg_match_all('/"(?:[^"\\\\]++|\\\\.)*+"(\s*+:)?/s', $json, $matches) === false) {
+            return ['jumlah kunci di file tidak bisa dihitung: '.preg_last_error_msg()];
+        }
+
+        $found = count(array_filter($matches[1]));
+        $expected = self::ENVELOPE_KEYS + count(RegulationRowParser::COLUMNS) * $rowCount;
+
+        return $found === $expected ? [] : [
+            "file berisi {$found} kunci, seharusnya {$expected}. Kemungkinan ada kunci ganda, kunci tak dikenal, "
+            ."atau 'parameter' yang bukan daftar",
+        ];
     }
 
     /**

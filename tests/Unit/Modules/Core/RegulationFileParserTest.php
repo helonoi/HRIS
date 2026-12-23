@@ -177,3 +177,81 @@ it('menolak kode yang hanya berbeda huruf besar dan kecil', function (string $sa
     expect(masalahBerkas(isiBerkas($baris)))
         ->toBe(["baris 1 ({$satu}), baris 3 ({$dua}), baris 4 ({$satu}): kode hanya berbeda huruf besar dan kecil"]);
 })->with(['ASCII' => ['contoh.A', 'contoh.a'], 'beraksen' => ['contoh.É', 'contoh.é'], 'sigma akhir' => ['contoh.ΟΣ', 'contoh.ος']]);
+
+describe('jumlah kunci di teks JSON', function () {
+    it('menolak kunci ganda, kunci tak dikenal, dan parameter yang bukan daftar', function (string $cari, string $ganti, int $jumlah) {
+        $json = isiBerkas([barisBerkas(), barisBerkas(['kode' => 'contoh.b'])]);
+        $rusak = substr_replace($json, $ganti, (int) strpos($json, $cari), strlen($cari));
+
+        expect($json)->toContain($cari)
+            ->and(masalahBerkas($json))->toBe([])
+            ->and(masalahBerkas($rusak))->toBe([
+                "file berisi {$jumlah} kunci, seharusnya 31. Kemungkinan ada kunci ganda, kunci tak dikenal, "
+                ."atau 'parameter' yang bukan daftar",
+            ]);
+    })->with([
+        'ganda di baris' => ['"nilai":', '"nilai":"9.5","nilai":', 32],
+        'ganda di baris, yang pertama di-escape' => ['"nilai":', '"nila\u0069":"9.5","nilai":', 32],
+        'ganda di baris, yang kedua di-escape' => ['"nilai":', '"nilai":"9.5","nila\u0069":', 32],
+        'ganda di baris, dengan spasi sebelum titik dua' => ['"nilai":', "\"nilai\" \r\n\t: \"9.5\", \"nilai\" :", 32],
+        'ganda di luar' => ['"skema":', '"skema":2,"skema":', 32],
+        'ganda di luar, di-escape' => ['"skema":', '"skem\u0061":2,"skema":', 32],
+        'daftar parameter ganda' => ['"parameter":[', '"parameter":[{"kode":"contoh.c"}],"parameter":[', 33],
+        'tak dikenal di luar' => ['"skema":', '"catatan":"contoh","skema":', 32],
+    ]);
+
+    it('menolak parameter berbentuk objek yang kuncinya berurutan', function () {
+        $json = isiBerkas([barisBerkas()], ['parameter' => (object) [barisBerkas()]]);
+
+        expect($json)->toContain('"parameter":{"0":{')
+            ->and(masalahBerkas($json))->toHaveCount(1)
+            ->and(masalahBerkas($json)[0])->toStartWith('file berisi 18 kunci, seharusnya 17. ');
+    });
+
+    it('tidak menghitung isi teks sebagai kunci', function (string $teks) {
+        $baris = barisBerkas(['dasar_hukum' => $teks, 'diverifikasi_oleh' => [$teks, 'pemeriksa-2']]);
+
+        expect(masalahBerkas(isiBerkas([$baris])))->toBe([])
+            ->and(masalahBerkas(json_encode(
+                ['skema' => 1, 'jumlah' => 1, 'parameter' => [$baris]],
+                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+            )))->toBe([]);
+    })->with([
+        'kutip dan titik dua' => 'Pasal "1": ayat (2)',
+        'garis miring terbalik di akhir' => 'contoh\\',
+        'garis miring terbalik sebelum kutip' => 'contoh\\": \\\\": "nilai": ',
+        'titik dua di awal' => ': "contoh"',
+        'baris baru' => "Pasal \"1\"\n: ayat (2)",
+    ]);
+
+    it('tidak menambah masalah turunan bila sudah ada masalah lain', function (array $baris, array $ganti, string $masalah) {
+        $json = str_replace('"skema":', '"catatan":"contoh","skema":', isiBerkas($baris, $ganti));
+
+        expect(masalahBerkas($json))->toBe([$masalah]);
+    })->with([
+        'bagian luar' => [[barisBerkas()], ['jumlah' => 2], "'jumlah' berisi 2, tetapi banyaknya baris 1"],
+        'isi baris' => [[barisBerkas(['nilai' => null])], [], "baris 1: contoh.a: kolom 'nilai' kosong"],
+        'kolom tak dikenal' => [[barisBerkas(['catatan' => 'contoh'])], [], "baris 1: contoh.a: kolom 'catatan' tidak dikenal"],
+        'antarbaris' => [
+            [barisBerkas(), barisBerkas()],
+            [],
+            'baris 1 dan 2: contoh.a: masa berlaku bertumpuk (sejak 2027-01-01 dan sejak 2027-01-01)',
+        ],
+    ]);
+
+    it('menolak file bila kuncinya tidak bisa dihitung', function () {
+        $json = isiBerkas([barisBerkas(['sumber' => str_repeat('"a', 5000)])]);
+        expect(masalahBerkas($json))->toBe([]);
+
+        // Batas PCRE diturunkan supaya preg_match_all() mengembalikan false tanpa file raksasa.
+        $batas = (string) ini_set('pcre.backtrack_limit', '1000');
+
+        try {
+            $masalah = masalahBerkas($json);
+        } finally {
+            ini_set('pcre.backtrack_limit', $batas);
+        }
+
+        expect($masalah)->toBe(['jumlah kunci di file tidak bisa dihitung: Backtrack limit exhausted']);
+    });
+});
