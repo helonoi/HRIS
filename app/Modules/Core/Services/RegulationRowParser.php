@@ -95,7 +95,7 @@ final class RegulationRowParser
             return $required ? 'kosong' : null;
         }
 
-        // Sebelum isBlank(), karena mb_trim() ikut membuang NUL.
+        // Sebelum isBlank(), karena isBlank() ikut membuang NUL.
         if (is_string($value) && str_contains($value, "\0")) {
             return 'berisi karakter NUL';
         }
@@ -151,10 +151,10 @@ final class RegulationRowParser
             && checkdate((int) $part[2], (int) $part[3], (int) $part[1]);
     }
 
-    /** Bukan empty(), karena empty("0") bernilai true. */
+    /** Bukan empty(), karena empty("0") bernilai true. UTF-8 rusak menghasilkan null, jadi tidak dianggap kosong. */
     private function isBlank(string $value): bool
     {
-        return mb_trim($value) === '';
+        return preg_replace(self::INVISIBLE, '', $value) === '';
     }
 
     /** Spasi dan karakter tak terlihat ditulis sebagai escape, supaya kelihatan dan aman dicetak ke terminal dan log. */
