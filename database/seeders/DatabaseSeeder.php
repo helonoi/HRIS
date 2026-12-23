@@ -15,6 +15,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Paling awal, supaya file yang rusak menghentikan seeder sebelum ada data lain yang tersimpan.
+        $this->call(RegulationParameterSeeder::class);
+
         // User::factory(10)->create();
 
         User::factory()->create([
