@@ -14,6 +14,7 @@
         "brick/math": "^1.0",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
+        "owen-it/laravel-auditing": "^14.0",
         "predis/predis": "^3.8"
     },
     "require-dev": {
