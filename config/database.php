@@ -100,6 +100,8 @@ return [
             // Sesi database dikunci ke UTC, supaya waktu tanpa offset yang dikirim
             // aplikasi tidak ditafsirkan memakai zona waktu server database.
             'timezone' => 'UTC',
+            // Tanpa ini, pesan QueryException memuat nilai kolom dan ikut tertulis ke log.
+            'mask_bindings_in_exception_messages' => true,
         ],
 
         'sqlsrv' => [
