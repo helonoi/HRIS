@@ -6,10 +6,9 @@ sesi. Penjelasan untuk manusia ada di `README.md`.
 
 ## Keadaan repo sekarang
 
-Kerangka aplikasi Laravel 13 ada di akar repo. Modul yang sudah ada baru Core, berisi layanan
-bersama di bawah. Belum ada panel Filament, login, peran, penyimpanan berkas, maupun fitur HRIS.
-Semuanya dikerjakan lewat issue tersendiri. Bagian ini bisa tertinggal, jadi cek isi `app/Modules/`
-sebelum membuat sesuatu yang baru.
+Kerangka aplikasi Laravel 13 ada di akar repo. Modul Core berisi layanan bersama di bawah. Belum ada
+panel Filament, login, dan peran. Semuanya dikerjakan lewat issue tersendiri. Bagian ini bisa
+tertinggal, jadi cek isi `app/Modules/` sebelum membuat sesuatu yang baru.
 
 Layanan Core yang dipakai semua modul. Jangan membuat versi sendiri:
 
@@ -26,8 +25,20 @@ Layanan publik sebuah modul ada di `Contracts/` dan didaftarkan dengan atribut `
 modul lain hanya boleh memakai `Events/`, model jangkar, serta `ValueObjects/`, `Enums/`, dan
 `Casts/` milik Core. Batas ini dijaga `tests/Arch/ModuleBoundaryTest.php`.
 
+Isi modul terdaftar sendiri dari letaknya. Jangan mendaftarkannya di `routes/console.php` atau
+`bootstrap/providers.php`:
+
+- **Perintah artisan** di `Console/`. Setiap file di sana harus berisi class yang nama dan
+  namespace-nya sesuai letaknya. Satu file yang salah menghentikan semua perintah artisan.
+- **Jadwal** di `Routes/console.php` milik modul.
+- **Migrasi** semua modul tetap di `database/migrations/`.
+
 Yang sudah diatur kerangka dan harus diikuti kode baru:
 
+- Pesan galat PostgreSQL dibersihkan sebelum keluar, karena bisa memuat isi baris. Kenali galat dari
+  SQLSTATE dan nama constraint, bukan dari teksnya. Pesan `RAISE` dari trigger ikut disembunyikan.
+- Policy yang menolak semua aksi ditulis per method (`viewAny()`, `view()`, dan seterusnya), bukan
+  lewat `before()`. Di mode ketat Filament, method yang tidak ada menjadi galat 500, bukan 403.
 - Database bawaan PostgreSQL. Antrean, cache, dan sesi memakai Redis lewat klien predis.
 - Aplikasi dan sesi database berjalan di UTC. Kolom waktu di migrasi memakai `timestampTz()` dan
   `timestampsTz()`, bukan `timestamp()` dan `timestamps()`. Konversi ke WIB, WITA, atau WIT
