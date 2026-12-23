@@ -49,6 +49,7 @@ it('menolak class yang tidak sesuai letaknya', function (string $isi, string $di
     'namespace salah' => ['namespace App\Modules\Leave\Console; class HitungCuti {}', 'isinya App\Modules\Leave\Console\HitungCuti'],
     'tanpa namespace' => ['class HitungCuti {}', 'isinya HitungCuti'],
     'nama class salah' => ['namespace App\Modules\Cuti\Console; class Hitung {}', 'isinya App\Modules\Cuti\Console\Hitung'],
+    'nama enum salah' => ['namespace App\Modules\Cuti\Console; enum Hitung {}', 'isinya App\Modules\Cuti\Console\Hitung'],
     'huruf nama class salah' => ['namespace App\Modules\Cuti\Console; class Hitungcuti {}', 'isinya App\Modules\Cuti\Console\Hitungcuti'],
     'huruf namespace salah' => ['namespace App\Modules\cuti\Console; class HitungCuti {}', 'isinya App\Modules\cuti\Console\HitungCuti'],
     'tanpa class' => ['namespace App\Modules\Cuti\Console; $a = [Contoh::class, new class {}]; // class HitungCuti', 'isinya tanpa class'],
