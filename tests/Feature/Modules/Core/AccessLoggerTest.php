@@ -125,21 +125,18 @@ it('memakai id dari database, bukan id yang ditimpa pemanggil', function () {
     expect(isiCatatanAkses()[0]['subject_id'])->toBe($id);
 });
 
-it('melempar exception tanpa IP, user agent, dan NIK bila database menolak', function (Closure $pelaku, Closure $subjek, string $sqlstate) {
-    [$pelaku, $subjek] = [$pelaku->call($this), $subjek->call($this)];
-    Route::get('/uji-akses', fn () => catatAkses($pelaku, $subjek));
+it('melempar exception tanpa IP, user agent, dan NIK bila database menolak', function () {
+    // Id sepanjang NIK melanggar batas subject_id di database.
+    Route::get('/uji-akses', fn () => catatAkses($this->pelaku, penggunaBerId(NIK_FIKTIF)));
 
     $galat = $this->get('/uji-akses', ['User-Agent' => 'Peramban Uji/1.0'])->assertInternalServerError()->exception;
 
     expect($galat)->toBeInstanceOf(AccessLogFailed::class)
-        ->and($galat->sqlState)->toBe($sqlstate)
+        ->and($galat->sqlState)->toBe('23514')
         ->and($galat->getPrevious())->toBeNull()
         ->and($galat->getMessage())->not->toContain('Peramban')->not->toContain('127.0.0.1')->not->toContain((string) NIK_FIKTIF)
         ->and(isiCatatanAkses())->toBe([]);
-})->with([
-    'pelaku tidak ada' => [fn () => penggunaBerId(999_999_999), fn () => $this->subjek, '23503'],
-    'id subjek sepanjang NIK' => [fn () => $this->pelaku, fn () => penggunaBerId(NIK_FIKTIF), '23514'],
-]);
+});
 
 it('menolak perubahan lewat model, termasuk tanpa event', function (Closure $ubah) {
     catatAkses($this->pelaku, $this->subjek);
@@ -171,12 +168,16 @@ it('menolak perubahan lewat SQL dan query builder, juga bila tidak ada baris yan
     'Eloquent delete' => [fn () => AccessLog::query()->delete()],
 ]);
 
-it('menolak penghapusan pengguna yang punya catatan', function () {
+it('membiarkan pengguna dihapus tanpa mengubah catatannya', function (string $peran) {
     catatAkses($this->pelaku, $this->subjek);
+    $lama = isiCatatanAkses();
 
-    expect(fn () => DB::transaction(fn () => $this->pelaku->delete()))->toThrow(QueryException::class, 'access_logs_user_id_foreign')
-        ->and(isiCatatanAkses())->toHaveCount(1);
-});
+    $this->{$peran}->delete();
+
+    expect(User::query()->whereKey($this->{$peran}->id)->exists())->toBeFalse()
+        ->and($lama)->toHaveCount(1)
+        ->and(isiCatatanAkses())->toBe($lama);
+})->with(['pelaku', 'subjek']);
 
 it('menolak semua aksi lewat policy', function (string $aksi) {
     expect(Gate::getPolicyFor(AccessLog::class))->not->toBeNull()

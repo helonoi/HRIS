@@ -14,8 +14,8 @@ return new class extends Migration
     {
         Schema::create('access_logs', function (Blueprint $table) {
             $table->id();
-            // Pengguna yang punya catatan tidak bisa dihapus. Aksi yang mengubah baris (cascade, set null) ditolak trigger.
-            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            // Sengaja tanpa foreign key: pengguna tetap bisa dihapus, dan catatannya tetap ada dengan id lama.
+            $table->bigInteger('user_id');
             $table->text('action');
             $table->text('subject_type');
             $table->bigInteger('subject_id')->nullable();
@@ -24,7 +24,7 @@ return new class extends Migration
             $table->timestampTz('created_at');
         });
 
-        // NIK dan nomor KK terdiri dari 16 digit, jadi tidak pernah bisa tersimpan sebagai id.
+        // NIK dan nomor KK terdiri dari 16 digit, jadi tidak pernah bisa tersimpan sebagai id subjek.
         DB::statement('ALTER TABLE access_logs
             ADD CONSTRAINT access_logs_subject_id_check CHECK (subject_id BETWEEN 1 AND 999999999999)');
 

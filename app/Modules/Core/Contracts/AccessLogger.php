@@ -29,7 +29,8 @@ interface AccessLogger
      * @param  Model|class-string<Model>  $subject  Model yang datanya dibuka, atau nama class model
      *                                              untuk daftar yang memuat banyak orang.
      *
-     * @throws InvalidArgumentException Pelaku atau subjek bukan baris yang tersimpan di database.
+     * @throws InvalidArgumentException Subjek bukan model, atau model pelaku atau subjek belum
+     *                                  tersimpan atau id-nya bukan bilangan bulat.
      * @throws AccessLogFailed Database menolak catatannya.
      */
     public function record(User $actor, AccessAction $action, Model|string $subject): void;
