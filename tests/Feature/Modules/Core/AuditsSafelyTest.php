@@ -430,6 +430,117 @@ it('mencatat pemulihan, dan tetap mencatat perubahan sesudahnya', function () {
     expect(array_column(isiAudit(), 0))->toBe(['created', 'deleted', 'restored', 'updated']);
 });
 
+it('menghapus sementara setelah forceDelete() batal, dan barisnya bisa dipulihkan', function () {
+    keluarDariTransaksiTes();
+    $model = barisGagalAudit();
+    expect(fn () => $model->forceDelete())->toThrow(AuditFailed::class);
+
+    // Id yang wajar, supaya audit delete() berikutnya berhasil ditulis.
+    DB::table('uji_audit')->update(['id' => 1]);
+    $model->setRawAttributes(['id' => 1, 'nama' => 'Lama'], true)->delete();
+
+    expect(ModelUjiAudit::query()->count())->toBe(0)
+        ->and(ModelUjiAudit::onlyTrashed()->sole()->restore())->toBeTrue()
+        ->and(ModelUjiAudit::query()->sole()->nama)->toBe('Lama');
+});
+
+/** Model di memori yang isinya berbeda dari database: `nama` Tersimpan dan `jumlah` 100. */
+dataset('model berbeda dari database', [
+    'belum disimpan' => [fn () => ModelUjiAudit::query()->sole()->fill(['nama' => 'Belum disimpan', 'jumlah' => 7])],
+    'belum dimuat' => [fn () => ModelUjiAudit::query()->select('id')->sole()],
+    'diubah proses lain' => [function () {
+        DB::table('uji_audit')->update(['nama' => 'Usang', 'jumlah' => 7]);
+
+        return tap(ModelUjiAudit::query()->sole(), fn () => DB::table('uji_audit')->update(['nama' => 'Tersimpan', 'jumlah' => 100]));
+    }],
+    'diubah listener' => [function () {
+        DB::table('uji_audit')->update(['nama' => 'Usang', 'jumlah' => 7]);
+        $simpan = fn () => DB::table('uji_audit')->where('jumlah', 7)->update(['nama' => 'Tersimpan', 'jumlah' => 100]);
+        ModelUjiAudit::deleting($simpan);
+        ModelUjiAudit::updating($simpan);
+
+        return ModelUjiAudit::query()->sole();
+    }],
+]);
+
+it('mencatat nilai dari database saat model dihapus', function (Closure $muat, string $hapus, int $sisa) {
+    ModelUjiAudit::create(['nama' => 'Tersimpan', 'jumlah' => 100]);
+    $model = $muat();
+    $model->auditInclude = ['nama', 'jumlah', 'nik'];
+    $model->{$hapus}();
+
+    $samar = array_fill_keys(['catatan', 'nik', 'nik_index', 'rekening', 'pin', 'gaji'], DISAMARKAN);
+    expect(isiAudit()[1])->toEqual(['deleted', ['nama' => 'Tersimpan', 'jumlah' => 100, ...$samar], []])
+        ->and(ModelUjiAudit::withTrashed()->count())->toBe($sisa);
+})->with('model berbeda dari database')->with(['sementara' => ['delete', 1], 'permanen' => ['forceDelete', 0]]);
+
+it('mencatat angka dari database saat increment(), lalu saat dihapus', function (Closure $muat) {
+    ModelUjiAudit::create(['nama' => 'Tersimpan', 'jumlah' => 100]);
+    $model = $muat();
+    $model->auditInclude = ['jumlah'];
+    $model->increment('jumlah', 5);
+    $model->delete();
+
+    expect(isiAudit()[1])->toBe(['updated', ['jumlah' => 100], ['jumlah' => 105]])
+        ->and(isiAudit()[2][1]['jumlah'])->toBe(105);
+})->with('model berbeda dari database');
+
+it('hanya mencatat kolom yang ditulis increment() dan sejenisnya, dan sisanya sekali saat save()', function (Closure $ubah, int $hasil) {
+    $model = ModelUjiAudit::create(['nama' => 'Lama', 'jumlah' => 10]);
+    $model->auditInclude = ['nama', 'jumlah', 'catatan'];
+    $model->fill(['nama' => 'Baru', 'gaji' => 5]);
+    $ubah($model);
+    $model->save();
+    $model->save();
+
+    expect(array_slice(isiAudit(), 1))->toEqual([
+        ['updated', ['jumlah' => 10, 'catatan' => null], ['jumlah' => $hasil, 'catatan' => 'isian']],
+        ['updated', ['nama' => 'Lama', 'gaji' => DISAMARKAN], ['nama' => 'Baru', 'gaji' => DISAMARKAN]],
+    ]);
+})->with([
+    'increment' => [fn (Model $m) => $m->increment('jumlah', 4, ['catatan' => 'isian']), 14],
+    'decrement' => [fn (Model $m) => $m->decrement('jumlah', 4, ['catatan' => 'isian']), 6],
+    'incrementEach' => [fn (Model $m) => $m->incrementEach(['jumlah' => 4], ['catatan' => 'isian']), 14],
+    'decrementEach' => [fn (Model $m) => $m->decrementEach(['jumlah' => 4], ['catatan' => 'isian']), 6],
+]);
+
+it('tetap membatasi kolom increment() walau listener mencatat relasi di tengahnya', function () {
+    $model = ModelUjiAudit::create(['nama' => 'Lama']);
+    ModelUjiAudit::updating(fn (ModelUjiAudit $m) => $m->auditAttach('rekan', $m->id));
+    $model->fill(['nama' => 'Baru'])->increment('jumlah');
+
+    expect(array_column(isiAudit(), 0))->toBe(['created', 'attach', 'updated'])
+        ->and(isiAudit()[2][2])->toBe(['jumlah' => DISAMARKAN]);
+});
+
+it('mengunci baris dengan kunci yang tidak bentrok dengan foreign key', function (string $ubah) {
+    $model = ModelUjiAudit::create(['nama' => 'Uji']);
+    DB::enableQueryLog();
+    $ubah === 'delete' ? $model->delete() : $model->increment('jumlah');
+
+    // `for update` biasa saling menunggu bila dua transaksi baru menambah baris anak dari baris ini.
+    expect(implode("\n", array_column(DB::getQueryLog(), 'query')))->toContain('for no key update');
+})->with(['delete', 'increment']);
+
+it('mencatat kolom JSON yang ditulis lewat isian tambahan increment()', function () {
+    $model = ModelUjiAudit::create(['catatan' => '{"kota":"A"}']);
+    $model->fill(['nama' => 'Baru'])->increment('jumlah', 1, ['catatan->kota' => 'B']);
+
+    $samar = ['jumlah' => DISAMARKAN, 'catatan' => DISAMARKAN];
+    expect(isiAudit()[1])->toEqual(['updated', $samar, $samar]);
+});
+
+it('tidak menyebut increment() sebagai pemulihan, dan tidak mencatat baris yang sudah tidak ada', function () {
+    $model = ModelUjiAudit::create(['nama' => 'Uji']);
+    $model->delete();
+    $model->fill(['deleted_at' => null])->increment('jumlah');
+    $model->save();
+    DB::table('uji_audit')->delete();
+    $model->increment('jumlah');
+
+    expect(array_column(isiAudit(), 0))->toBe(['created', 'deleted', 'updated', 'restored']);
+});
+
 it('tidak mencatat saveQuietly() dan perubahan lewat query builder', function () {
     $model = ModelUjiAudit::create(['nama' => 'Uji']);
     $model->fill(['nama' => 'Baru'])->saveQuietly();
