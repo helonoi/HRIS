@@ -33,9 +33,18 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Bila menyala, Laravel mendaftarkan route /storage yang mengirim isi disk ini.
+            'serve' => false,
             'throw' => false,
             'report' => false,
+        ],
+
+        // Berkas terenkripsi milik modul Core. Sengaja tanpa `serve` dan `url`: isinya hanya boleh
+        // keluar lewat controller yang memeriksa hak akses. Kegagalannya selalu berupa exception.
+        'berkas' => [
+            'driver' => 'local',
+            'root' => storage_path('app/berkas'),
+            'throw' => true,
         ],
 
         'public' => [
