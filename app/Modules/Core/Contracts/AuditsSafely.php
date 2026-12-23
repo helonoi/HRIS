@@ -253,13 +253,14 @@ trait AuditsSafely
     /** @return array{array<string, mixed>, array<string, mixed>} */
     protected function getCreatedEventAttributes(): array
     {
-        return [[], $this->auditSnapshot()];
+        return [[], $this->auditSnapshot($this->attributes)];
     }
 
     /** @return array{array<string, mixed>, array<string, mixed>} */
     protected function getDeletedEventAttributes(): array
     {
-        return [$this->auditSnapshot(), []];
+        // Nilai di database, bukan perubahan di memori yang belum disimpan.
+        return [$this->auditSnapshot($this->getRawOriginal()), []];
     }
 
     /** @return array{array<string, mixed>, array<string, mixed>} */
@@ -272,13 +273,14 @@ trait AuditsSafely
      * Atribut yang ada, ditambah kolom tabel yang tidak diisi. Tanpa tambahan itu, kolom sensitif yang
      * dibiarkan kosong saat model dibuat akan ketahuan karena namanya tidak tercatat.
      *
+     * @param  array<string, mixed>  $attributes
      * @return array<string, mixed>
      */
-    private function auditSnapshot(): array
+    private function auditSnapshot(#[SensitiveParameter] array $attributes): array
     {
         $columns = $this->getConnection()->getSchemaBuilder()->getColumnListing($this->getTable());
         $masked = array_diff($columns, AuditMask::allowedColumns($this), [$this->getKeyName()]);
-        $attributes = array_diff_key($this->attributes, [$this->getKeyName() => true]);
+        $attributes = array_diff_key($attributes, [$this->getKeyName() => true]);
 
         return array_filter($attributes + array_fill_keys($masked, null), $this->isAttributeAuditable(...), ARRAY_FILTER_USE_KEY);
     }
@@ -300,6 +302,11 @@ trait AuditsSafely
         } catch (Throwable $exception) {
             // Tanpa ini, model yang batal dibuat tetap mengaku tersimpan, dan save() berikutnya tidak menulis apa pun.
             [$this->attributes, $this->original, $this->changes, $this->previous, $this->exists, $this->wasRecentlyCreated] = $before;
+
+            // Milik SoftDeletes. Bila tertinggal dari forceDelete() yang gagal, delete() berikutnya menghapus permanen.
+            if (isset($this->forceDeleting)) {
+                $this->forceDeleting = false;
+            }
 
             throw $exception;
         } finally {

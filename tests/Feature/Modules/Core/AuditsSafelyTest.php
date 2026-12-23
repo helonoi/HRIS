@@ -430,6 +430,25 @@ it('mencatat pemulihan, dan tetap mencatat perubahan sesudahnya', function () {
     expect(array_column(isiAudit(), 0))->toBe(['created', 'deleted', 'restored', 'updated']);
 });
 
+it('tidak membawa penanda hapus permanen setelah forceDelete() gagal', function () {
+    keluarDariTransaksiTes();
+    $model = barisGagalAudit();
+    expect(fn () => $model->forceDelete())->toThrow(AuditFailed::class);
+
+    // Id yang wajar, supaya audit delete() berikutnya berhasil ditulis.
+    DB::table('uji_audit')->update(['id' => 1]);
+    $model->setRawAttributes(['id' => 1, 'nama' => 'Lama'], true)->delete();
+
+    expect(DB::table('uji_audit')->whereNotNull('deleted_at')->count())->toBe(1);
+});
+
+it('mencatat nilai yang tersimpan saat model dihapus, bukan yang belum disimpan', function () {
+    $model = ModelUjiAudit::create(['nama' => 'Tersimpan']);
+    $model->fill(['nama' => 'Belum disimpan'])->delete();
+
+    expect(isiAudit()[1][0])->toBe('deleted')->and(isiAudit()[1][1]['nama'])->toBe('Tersimpan');
+});
+
 it('tidak mencatat saveQuietly() dan perubahan lewat query builder', function () {
     $model = ModelUjiAudit::create(['nama' => 'Uji']);
     $model->fill(['nama' => 'Baru'])->saveQuietly();
