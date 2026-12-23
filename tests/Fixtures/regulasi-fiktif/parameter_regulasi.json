@@ -1,0 +1,54 @@
+{
+  "skema": 1,
+  "jumlah": 3,
+  "parameter": [
+    {
+      "kode": "contoh.lapis",
+      "parameter": null,
+      "kategori": null,
+      "nilai": "0.1234567890123456789",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": "1000.50",
+      "satuan_batas": "Rp",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 2/2027, Pasal \"1\"",
+      "sumber": null,
+      "diverifikasi_oleh": ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tarif",
+      "parameter": "Contoh tarif (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "2.5",
+      "satuan": "%",
+      "batas_bawah": null,
+      "batas_atas": null,
+      "satuan_batas": null,
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": "2027-12-31",
+      "dasar_hukum": "Peraturan Contoh 1/2027",
+      "sumber": "https://example.com/peraturan",
+      "diverifikasi_oleh": ["00000000-0000-0000-0000-000000000001"],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tarif",
+      "parameter": "Contoh tarif (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "-3",
+      "satuan": "%",
+      "batas_bawah": null,
+      "batas_atas": null,
+      "satuan_batas": null,
+      "berlaku_sejak": "2028-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 3/2028",
+      "sumber": null,
+      "diverifikasi_oleh": ["00000000-0000-0000-0000-000000000002"],
+      "tanggal_verifikasi": "2028-01-04"
+    }
+  ]
+}
