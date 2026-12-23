@@ -1,0 +1,40 @@
+name: pelemahan-tes
+
+# Menandai pull request yang melemahkan tes (aturan nomor 5 di CLAUDE.md). Berjalan juga saat label
+# berubah, supaya label persetujuan langsung berpengaruh tanpa push ulang. Tanpa filter path,
+# supaya workflow ini aman dijadikan status check wajib.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pelemahan-tes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pelemahan-tes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Skrip diambil dari branch tujuan, supaya PR tidak bisa melonggarkan pemeriksanya sendiri.
+      - name: Periksa pelemahan tes
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABEL_PR: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          skrip="$RUNNER_TEMP/periksa_pelemahan_tes.py"
+          if ! git show "origin/$BASE_REF:scripts/periksa_pelemahan_tes.py" > "$skrip"; then
+            echo "Skrip belum ada di $BASE_REF. Memakai versi dari PR ini."
+            cp scripts/periksa_pelemahan_tes.py "$skrip"
+          fi
+          python3 "$skrip" --dasar "origin/$BASE_REF" --ujung "$HEAD_SHA" --label-json "$LABEL_PR"

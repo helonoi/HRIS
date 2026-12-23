@@ -28,6 +28,7 @@
   {"name": "needs:legal", "color": "fbca04", "description": "Butuh pemeriksaan legal"},
   {"name": "approved:dependency", "color": "0e8a16", "description": "Paket pihak ketiga baru sudah disetujui lead developer"},
   {"name": "approved:accountant", "color": "0e8a16", "description": "Perubahan kasus uji payroll sudah disahkan akuntan"},
+  {"name": "approved:test-change", "color": "0e8a16", "description": "Penghapusan atau pelonggaran tes sudah disetujui lead developer"},
 
   {"name": "tugas", "color": "c5def5", "description": "Tugas teknis"},
   {"name": "bug", "color": "d73a4a", "description": "Ada yang tidak berjalan semestinya"}

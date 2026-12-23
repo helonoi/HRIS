@@ -49,6 +49,8 @@ Celah keamanan dilaporkan secara privat, bukan lewat issue. Caranya ada di
 | `.env.example` | Contoh pengaturan untuk pengembangan lokal. Bukan nilai server |
 | `.github/workflows/ci.yml` | Memeriksa aplikasi di setiap pull request: paket, migrasi, gaya kode, analisis statis, tes |
 | `.github/workflows/gitleaks.yml` | Memindai rahasia di setiap pull request dan push ke `main` |
+| `.github/workflows/pelemahan-tes.yml` | Menandai pull request yang menghapus, melewati, atau melonggarkan tes |
+| `.github/pull_request_template.md` | Susunan ringkasan pull request |
 | `.github/CODEOWNERS` | Path yang wajib direview pemilik kode |
 | `.github/dependabot.yml` | Pembaruan otomatis untuk action di workflow |
 | `.github/labels.json` | Daftar label issue dan PR; disinkronkan oleh workflow `sinkron-label` |
@@ -59,6 +61,7 @@ Celah keamanan dilaporkan secara privat, bukan lewat issue. Caranya ada di
 | `scripts/agent-guard.sh` | Menolak agent mengubah file yang hanya boleh diubah manusia |
 | `scripts/git-hooks/pre-commit` | Menolak commit yang mengandung rahasia |
 | `scripts/ekspor_parameter_regulasi.py` | Mengekspor parameter regulasi terverifikasi dari Notion |
+| `scripts/periksa_pelemahan_tes.py` | Mencari pelemahan tes; dijalankan workflow `pelemahan-tes` |
 | `scripts/sinkron_label.py` | Membuat dan memperbarui label repo dari `.github/labels.json` |
 | `scripts/tests/` | Tes untuk skrip di `scripts/` |
 
@@ -132,6 +135,23 @@ Perintah ini menjalankan tiga pemeriksaan dan berhenti di yang pertama gagal:
 Workflow `ci` menjalankan hal yang sama di setiap pull request dengan PHP 8.5, PostgreSQL 18, dan
 Redis 8, ditambah `composer validate`, `composer audit`, dan migrasi naik, turun, lalu naik lagi
 di database kosong.
+
+Workflow `pelemahan-tes` gagal bila pull request:
+
+- menghapus file tes, atau memindahkannya sehingga tidak dijalankan;
+- menambah `skip`, `todo`, `only`, `markTestSkipped`, atau `markTestIncomplete`;
+- menambah baseline atau `ignoreErrors` PHPStan, atau menurunkan levelnya;
+- mengubah `tests/Arch/` bersamaan dengan `app/`;
+- mengubah `tests/Fixtures/payroll/`.
+
+Bila perubahannya memang benar, jelaskan alasannya di pull request. Lead developer memasang label
+`approved:test-change` setelah setuju. Untuk kasus uji payroll, labelnya `approved:accountant` setelah
+disahkan akuntan. Pemeriksaan berjalan ulang sendiri begitu label dipasang. Untuk mencobanya di
+komputer sendiri:
+
+```bash
+python3 scripts/periksa_pelemahan_tes.py
+```
 
 ## Issue dan label
 
