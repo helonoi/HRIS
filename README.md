@@ -224,6 +224,26 @@ Skrip menulis dua file:
 
 Periksa perubahannya, lalu ajukan lewat pull request.
 
+### Mengimpor ke database
+
+Aplikasi membaca parameter dari database, bukan langsung dari file. Setelah file data berubah, isi
+tabelnya diganti dengan perintah ini:
+
+```bash
+php artisan regulasi:impor
+```
+
+Jalankan di setiap deploy, setelah `php artisan migrate`. Bila terlewat, aplikasi memakai angka
+lama tanpa peringatan.
+
+- Bila berhasil, perintah mencetak jumlah baris, jumlah kode, dan hash file.
+- Bila file atau barisnya ditolak, perintah mencetak masalahnya dan keluar dengan kode bukan 0.
+  Isi tabel tidak berubah.
+- `--file=<jalur>` membaca file lain, misalnya untuk uji coba.
+
+Di komputer sendiri, `php artisan db:seed` ikut mengimpor. Bila file data belum ada, seeder hanya
+mencetak peringatan.
+
 ### Yang diperiksa skrip
 
 Ekspor dibatalkan seluruhnya, tanpa menulis file, bila:
