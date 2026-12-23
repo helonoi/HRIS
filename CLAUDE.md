@@ -6,9 +6,25 @@ sesi. Penjelasan untuk manusia ada di `README.md`.
 
 ## Keadaan repo sekarang
 
-Kerangka aplikasi Laravel 13 sudah ada di akar repo, tetapi belum ada fitur HRIS. Belum ada modul
-di `app/Modules/`, panel Filament, login, value object `Rupiah`, maupun layanan parameter
-regulasi. Semuanya dikerjakan lewat issue tersendiri.
+Kerangka aplikasi Laravel 13 ada di akar repo. Modul yang sudah ada baru Core, berisi layanan
+bersama di bawah. Belum ada panel Filament, login, peran, penyimpanan berkas, maupun fitur HRIS.
+Semuanya dikerjakan lewat issue tersendiri. Bagian ini bisa tertinggal, jadi cek isi `app/Modules/`
+sebelum membuat sesuatu yang baru.
+
+Layanan Core yang dipakai semua modul. Jangan membuat versi sendiri:
+
+- **Uang:** `ValueObjects\Rupiah`, `Casts\RupiahCast`, dan `Enums\RoundingRule`.
+- **Angka regulasi:** `Contracts\RegulationParameter`, diterima lewat constructor. `valueFor()`
+  mengembalikan angka tanpa satuan (4 untuk 4%), jadi untuk menghitung uang pakai `entryFor()` dan
+  periksa satuannya. Tanggalnya harus berjam 00:00:00. Datanya diimpor dengan `regulasi:impor`.
+- **Catatan akses data pribadi:** `Contracts\AccessLogger`. Catat dulu, baru kirim datanya.
+- **Riwayat perubahan data:** trait `Contracts\AuditsSafely`, dengan `$auditInclude` di model.
+  Kolom di luar daftar itu hanya tercatat `[BERUBAH]`. `saveQuietly()` dan perubahan lewat query
+  builder tidak tercatat.
+
+Layanan publik sebuah modul ada di `Contracts/` dan didaftarkan dengan atribut `#[Bind]`. Selain itu,
+modul lain hanya boleh memakai `Events/`, model jangkar, serta `ValueObjects/`, `Enums/`, dan
+`Casts/` milik Core. Batas ini dijaga `tests/Arch/ModuleBoundaryTest.php`.
 
 Yang sudah diatur kerangka dan harus diikuti kode baru:
 
@@ -22,7 +38,7 @@ Yang sudah diatur kerangka dan harus diikuti kode baru:
 - `config.platform.php` di `composer.json` dikunci ke 8.5.4, versi PHP di Ubuntu 26.04.
 
 Selain itu ada pengaman repo (`.github/`, `.claude/settings.json`, `scripts/agent-guard.sh`),
-skrip ekspor parameter regulasi, skrip label, dan tes untuk skrip itu.
+skrip ekspor parameter regulasi, skrip label, pemeriksa pelemahan tes, dan tes untuk skrip itu.
 
 ## Teknologi yang sudah diputuskan
 
@@ -48,8 +64,8 @@ aturan berikut berlaku tanpa pengecualian.
 2. **Tanpa rahasia dan tanpa konfigurasi perusahaan.** Password, token, kunci, komponen gaji, nama
    bank, dan batas persetujuan tidak ditulis di repo. Konfigurasi perusahaan diisi lewat aplikasi.
 3. **Angka regulasi tidak ditulis di kode.** Tarif pajak, PTKP, TER, iuran BPJS, upah minimum,
-   batas upah, pengali lembur, dan pesangon dibaca lewat layanan parameter regulasi (rencananya
-   `RegulationParameter::valueFor($kode, $tanggal)`). Bila kode yang dibutuhkan belum ada di
+   batas upah, pengali lembur, dan pesangon dibaca lewat interface `RegulationParameter` di
+   `app/Modules/Core/Contracts/`. Bila kode yang dibutuhkan belum ada di
    `database/data/regulasi/`, berhenti dan tulis `BUTUH PARAMETER: <kode>` di PR. Jangan mencari
    angkanya di internet dan jangan menebak: angka yang salah berarti pajak atau gaji karyawan
    salah hitung.
