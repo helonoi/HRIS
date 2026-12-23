@@ -15,7 +15,7 @@ else
 fi
 
 case "$f" in
-  */database/data/regulasi/*|*/tests/Fixtures/payroll/*|*/.env|*/.env.production*)
+  */database/data/regulasi/*|*/tests/Fixtures/payroll/*|*/.env*|.env*)
     echo "DITOLAK: $f dilindungi. Minta perubahan lewat issue untuk manusia." >&2
     exit 2
     ;;
