@@ -13,13 +13,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use ReflectionClass;
+use SensitiveParameter;
 
 /** Menulis ke tabel `access_logs`. Internal modul Core; pemanggil memakai AccessLogger. */
 final readonly class DatabaseAccessLogger implements AccessLogger
 {
     private const int USER_AGENT_MAX_LENGTH = 1000;
 
-    public function record(User $actor, AccessAction $action, Model|string $subject): void
+    public function record(User $actor, AccessAction $action, #[SensitiveParameter] Model|string $subject): void
     {
         // Console dan queue worker juga punya objek Request, buatan SetRequestForConsole, dengan IP
         // 127.0.0.1. Hanya request HTTP sungguhan yang punya route.
@@ -44,7 +45,7 @@ final readonly class DatabaseAccessLogger implements AccessLogger
     }
 
     /** @return class-string<Model> */
-    private function subjectType(Model|string $subject): string
+    private function subjectType(#[SensitiveParameter] Model|string $subject): string
     {
         // Teksnya tidak diulang di pesan, karena bisa saja berisi NIK.
         if (! is_subclass_of($subject, Model::class)) {

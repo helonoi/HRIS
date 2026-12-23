@@ -5,6 +5,7 @@ use App\Modules\Core\Contracts\AccessLogger;
 use App\Modules\Core\Enums\AccessAction;
 use App\Modules\Core\Exceptions\AccessLogFailed;
 use App\Modules\Core\Models\AccessLog;
+use App\Modules\Core\Services\DatabaseAccessLogger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,25 @@ it('menolak subjek yang bukan model, tanpa mengulang isinya', function (string $
         ->toThrow(fn (InvalidArgumentException $galat) => expect($galat->getMessage())->not->toContain($subjek))
         ->and(isiCatatanAkses())->toBe([]);
 })->with([(string) NIK_FIKTIF, 'App\Models\TidakAda', stdClass::class, Model::class]);
+
+it('tidak menulis subjek yang ditolak ke stack trace', function () {
+    // Bisa menyala di php.ini, dan dalam keadaan itu argumen tidak pernah ikut tertulis.
+    ini_set('zend.exception_ignore_args', '0');
+
+    try {
+        catatAkses($this->pelaku, (string) NIK_FIKTIF);
+        $this->fail('Seharusnya melempar exception.');
+    } catch (InvalidArgumentException $galat) {
+        // Hanya frame milik layanan. Pemanggil di tes ini juga memegang argumen yang sama.
+        $argumen = array_column(array_filter($galat->getTrace(), fn (array $frame): bool => ($frame['class'] ?? '') === DatabaseAccessLogger::class), 'args', 'function');
+    } finally {
+        ini_restore('zend.exception_ignore_args');
+    }
+
+    expect(array_keys($argumen))->toBe(['subjectType', 'record'])
+        ->and($argumen['subjectType'][0])->toBeInstanceOf(SensitiveParameterValue::class)
+        ->and($argumen['record'][2])->toBeInstanceOf(SensitiveParameterValue::class);
+});
 
 it('menolak model yang belum tersimpan atau id-nya bukan bilangan bulat', function (Closure $model) {
     expect(fn () => catatAkses($this->pelaku, $model()))->toThrow(InvalidArgumentException::class)
