@@ -18,4 +18,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+    })
+    ->booted(function (): void {
+        // Diperiksa di sini, bukan di config/trustedproxy.php: exception dari file config terjadi
+        // sebelum Laravel bisa menampilkannya, sehingga di HTTP pesannya tertutup galat lain.
+        $rejected = config('trustedproxy.rejected_positions', []);
+
+        if ($rejected !== []) {
+            throw new RuntimeException(
+                'TRUSTED_PROXIES ditolak di entri ke-'.implode(', ', $rejected).': bukan alamat IP atau CIDR yang sah, '
+                .'atau berarti percaya siapa saja (misalnya * dan 0.0.0.0/0). Isi dengan alamat reverse proxy, '
+                .'dipisah koma, atau kosongkan.'
+            );
+        }
     })->create();
