@@ -42,7 +42,7 @@ Celah keamanan dilaporkan secara privat, bukan lewat issue. Caranya ada di
 
 | Path | Isi |
 | --- | --- |
-| `app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/` | Kerangka aplikasi Laravel 13. Belum ada modul HRIS |
+| `app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/` | Aplikasi Laravel 13. Kode tiap modul ada di `app/Modules/`; yang sudah ada baru `Core`, berisi layanan bersama |
 | `tests/` | Tes aplikasi (Pest). Berjalan di PostgreSQL, bukan SQLite |
 | `composer.json`, `composer.lock` | Daftar paket PHP dan versi yang dikunci |
 | `phpstan.neon`, `pint.json`, `phpunit.xml` | Pengaturan Larastan (level 6), Pint, dan tes |
@@ -52,7 +52,7 @@ Celah keamanan dilaporkan secara privat, bukan lewat issue. Caranya ada di
 | `.github/workflows/pelemahan-tes.yml` | Menandai pull request yang menghapus, melewati, atau melonggarkan tes |
 | `.github/pull_request_template.md` | Susunan ringkasan pull request |
 | `.github/CODEOWNERS` | Path yang wajib direview pemilik kode |
-| `.github/dependabot.yml` | Pembaruan otomatis untuk action di workflow |
+| `.github/dependabot.yml` | Pembaruan otomatis untuk action di workflow, paket Composer, dan npm |
 | `.github/labels.json` | Daftar label issue dan PR; disinkronkan oleh workflow `sinkron-label` |
 | `.github/ISSUE_TEMPLATE/` | Templat issue: tugas teknis dan laporan bug |
 | `CLAUDE.md` | Panduan yang dibaca agent Claude Code di setiap sesi: aturan, cara kerja, pembagian peran |
@@ -76,9 +76,10 @@ git config core.hooksPath scripts/git-hooks
 
 ## Menjalankan aplikasi di komputer sendiri
 
-Butuh PHP 8.5 (ekstensi `pdo_pgsql`, `intl`, `bcmath`, `zip`, `mbstring`), Composer 2,
-PostgreSQL 18, dan Redis 8. Cara paling mudah untuk dua yang terakhir adalah Docker. Nama
-pengguna dan password di bawah hanya untuk kontainer lokal dan sama dengan `.env.example`.
+Butuh PHP 8.5 (ekstensi `pdo_pgsql`, `sodium`, `intl`, `bcmath`, `zip`, `mbstring`), Composer 2,
+PostgreSQL 18, dan Redis 8. Tes juga butuh ekstensi `pgsql`. Cara paling mudah untuk PostgreSQL dan
+Redis adalah Docker. Nama pengguna dan password di bawah hanya untuk kontainer lokal dan sama dengan
+`.env.example`.
 
 Jalankan PostgreSQL dan Redis:
 
