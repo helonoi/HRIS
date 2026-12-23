@@ -56,6 +56,7 @@ describe('baris yang diterima', function () {
         'tanggal kabisat' => [['berlaku_sampai' => '2028-02-29']],
         'teks "0"' => [['kode' => '0', 'satuan' => '0', 'diverifikasi_oleh' => ['0']]],
         'kode dengan huruf beraksen dan tanda baca' => [['kode' => "contoh.TARIF_2-b/\u{E9}e\u{301}"]],
+        'teks memuat spasi dan karakter tak terlihat' => [['satuan' => ' per bulan', 'dasar_hukum' => "Peraturan\u{A0}Contoh\u{200B} 2"]],
         'semua kolom opsional null' => [array_fill_keys(
             ['parameter', 'kategori', 'batas_bawah', 'batas_atas', 'satuan_batas', 'sumber', 'berlaku_sampai'], null,
         )],
@@ -144,6 +145,29 @@ describe('baris yang ditolak', function () {
         expect(periksaBaris(barisContoh([$kolom => $kosong])))
             ->toBe(["contoh.tarif: kolom '{$kolom}' berisi teks kosong, kolom kosong harus ditulis null"]);
     })->with(['parameter', 'kategori', 'satuan_batas', 'sumber'])->with(['', ' ', "\n\u{A0}"]);
+
+    it('menganggap teks yang hanya berisi karakter tak terlihat sebagai kosong', function (string $kosong) {
+        foreach (['kode', 'nilai', 'satuan', 'berlaku_sejak', 'dasar_hukum', 'tanggal_verifikasi'] as $kolom) {
+            $nama = $kolom === 'kode' ? '(baris tanpa kode)' : 'contoh.tarif';
+
+            expect(periksaBaris(barisContoh([$kolom => $kosong])))->toBe(["{$nama}: kolom '{$kolom}' kosong"]);
+        }
+
+        foreach (['parameter', 'kategori', 'satuan_batas', 'sumber'] as $kolom) {
+            expect(periksaBaris(barisContoh([$kolom => $kosong])))
+                ->toBe(["contoh.tarif: kolom '{$kolom}' berisi teks kosong, kolom kosong harus ditulis null"]);
+        }
+
+        expect(periksaBaris(barisContoh(['diverifikasi_oleh' => ['pemeriksa-1', $kosong]])))
+            ->toBe(["contoh.tarif: kolom 'diverifikasi_oleh' berisi teks kosong"]);
+    })->with(['spasi lebar nol' => ["\u{200B}"], 'campuran' => [" \u{200B}\u{3164}\n"]]);
+
+    it('tidak menganggap UTF-8 rusak sebagai kosong', function () {
+        expect(periksaBaris(barisContoh(['kode' => "\xFF", 'nilai' => "\xFF"])))->toBe([
+            "\\377: kolom 'kode' tidak boleh berisi spasi atau karakter tak terlihat",
+            "\\377: kolom 'nilai' harus teks desimal, misalnya \"2.5\"",
+        ]);
+    });
 
     it('menolak spasi dan karakter tak terlihat di kode, dan menampilkannya di pesan', function (string $karakter, string $tampil) {
         $masalah = "kolom 'kode' tidak boleh berisi spasi atau karakter tak terlihat";
