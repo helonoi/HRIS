@@ -64,6 +64,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Kunci Enkripsi Berkas
+    |--------------------------------------------------------------------------
+    |
+    | Dipakai layanan berkas di modul Core, terpisah dari APP_KEY. Bentuk tiap
+    | kunci sama dengan APP_KEY, dan kunci lama dipisah koma. Nilainya sengaja
+    | belum diperiksa di sini, supaya kunci yang salah hanya menggagalkan
+    | simpan dan buka berkas.
+    |
+    */
+
+    'encryption' => [
+        'key' => env('FILES_KEY'),
+        'previous_keys' => env('FILES_PREVIOUS_KEYS'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Symbolic Links
     |--------------------------------------------------------------------------
     |
