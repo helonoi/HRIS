@@ -25,8 +25,8 @@ enum SensitiveValue: string
     /** BPJS Ketenagakerjaan. Nomor lama dari masa Jamsostek bisa memuat huruf. */
     case BpjsEmployment = 'bpjs_employment';
 
-    /** Spasi, karakter kontrol, karakter tak terlihat, tanda hubung, koma, garis miring, dan kurung. */
-    private const string SEPARATORS_EXCEPT_DOT = '#[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}\-\x{2010}\x{2011},/()]+#u';
+    /** Spasi, karakter kontrol, karakter tak terlihat, tanda hubung, garis miring, dan kurung. Belum titik dan koma. */
+    private const string SEPARATORS_EXCEPT_DECIMAL = '#[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}\-\x{2010}\x{2011}/()]+#u';
 
     /**
      * Bentuk baku untuk disimpan, atau null bila kosong.
@@ -45,22 +45,34 @@ enum SensitiveValue: string
             throw new InvalidSensitiveValue($this, 'harus berupa teks');
         }
 
-        $text = preg_replace(self::SEPARATORS_EXCEPT_DOT, '', $value);
+        $text = preg_replace(self::SEPARATORS_EXCEPT_DECIMAL, '', $value);
 
         if ($text === null) {
             throw new InvalidSensitiveValue($this, 'teksnya rusak, bukan UTF-8');
         }
 
-        // Diperiksa selagi titiknya masih ada: 1234567890.0 akan menjadi nomor lain yang panjangnya sah.
-        if (preg_match('/\.0{1,2}\.*\z/', $text) === 1) {
-            throw new InvalidSensitiveValue($this, 'berakhiran .0 atau .00 dari Excel, isi ulang sebagai teks');
+        // Diperiksa selagi titik dan komanya masih ada: 1234567890.0 akan menjadi nomor lain yang panjangnya sah.
+        if (preg_match('/([.,])0{1,2}[.,]*\z/', $text, $suffix) === 1) {
+            throw new InvalidSensitiveValue($this, "berakhiran {$suffix[1]}0 atau {$suffix[1]}00 dari Excel, isi ulang sebagai teks");
         }
 
-        $text = strtoupper(str_replace('.', '', $text));
+        $decimalText = $text;
+        $text = strtoupper(str_replace(['.', ','], '', $text));
 
         if ($text === '') {
             return null;
         }
+
+        $reason = match (true) {
+            // Dihitung dari teks asli, karena tanpa pemisah dua rekening menyatu menjadi satu nomor.
+            $this === self::BankAccount && preg_match_all('/[0-9]{6,}/', $value) >= 2 => 'berisi lebih dari satu nomor, isi satu rekening saja',
+            $this !== self::BpjsEmployment => null,
+            preg_match('/[0-9]/', $text) !== 1 => 'tidak memuat angka',
+            // Tanda minus pangkatnya sudah terbuang sebagai tanda hubung.
+            preg_match('/\A[.,]*[0-9]+[.,][0-9]+E[0-9]+[.,]*\z/i', $decimalText) === 1 => 'berupa notasi ilmiah dari Excel, isi ulang sebagai teks',
+            str_contains($text, 'XXX') => 'disamarkan dengan huruf X, isi nomor lengkapnya',
+            default => null,
+        };
 
         // Bukan \d, supaya digit di luar ASCII tidak pernah lolos.
         [$pattern, $rule] = match ($this) {
@@ -70,7 +82,7 @@ enum SensitiveValue: string
             self::BpjsEmployment => ['/\A[0-9A-Z]{11}\z/', 'harus tepat 11 angka atau huruf A sampai Z'],
         };
 
-        return preg_match($pattern, $text) === 1 ? $text : throw new InvalidSensitiveValue($this, $rule);
+        return $reason === null && preg_match($pattern, $text) === 1 ? $text : throw new InvalidSensitiveValue($this, $reason ?? $rule);
     }
 
     /** Bentuk baku untuk mencari. Null berarti tidak ada hasil, karena masukannya kosong atau salah format. */
