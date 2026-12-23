@@ -120,6 +120,43 @@ php artisan migrate
 php artisan serve
 ```
 
+## Alamat reverse proxy di server
+
+`access_logs` dan `audits` mencatat IP pengguna, dan catatannya tidak bisa diperbaiki. Bila server
+memakai reverse proxy, isi `TRUSTED_PROXIES` di `.env` server sebelum aplikasi dipakai. Tanpa itu,
+yang tercatat adalah IP proxy.
+
+- Isi dengan alamat IP atau CIDR milik proxy, dipisah koma. Contoh fiktif:
+  `TRUSTED_PROXIES=192.0.2.10,2001:db8:a::/48`.
+- Isi sesempit mungkin. Siapa pun di alamat itu bisa menentukan IP yang tercatat.
+- Kosongkan bila tidak ada proxy, atau bila nginx langsung memanggil PHP-FPM tanpa proxy lain di
+  depannya. PHP sudah menerima IP pengguna dalam keadaan itu.
+- Proxy harus menambahkan alamat pengirim ke `X-Forwarded-For` atau menimpa isinya, bukan
+  meneruskan header dari pengguna apa adanya.
+- Nama host, salah ketik, dan nilai yang berarti "percaya siapa saja" (`*`, `**`, `REMOTE_ADDR`,
+  `0.0.0.0/0`, `::/0`) ditolak: aplikasi membalas 500 dan semua perintah artisan gagal. Pesannya
+  ada di keluaran perintah dan di `storage/logs/laravel.log`.
+
+Perubahan `.env` baru berlaku setelah cache dibuat ulang. Bila nilainya ditolak, perintah ini keluar
+dengan kode bukan 0 dan cache lama sudah terhapus, jadi perbaiki `.env` lalu jalankan lagi:
+
+```bash
+php artisan config:cache
+```
+
+Periksa daftar yang benar-benar dipakai. Daftar kosong berarti tidak ada proxy yang dipercaya:
+
+```bash
+php artisan config:show trustedproxy.proxies
+```
+
+Setelah ada halaman yang mencatat akses, buka halaman itu dari perangkat yang IP-nya diketahui.
+Pastikan IP itu yang tercatat, bukan IP proxy:
+
+```bash
+php artisan tinker --execute='echo DB::table("access_logs")->latest("id")->value("ip_address");'
+```
+
 ## Pemeriksaan sebelum pull request
 
 ```bash
