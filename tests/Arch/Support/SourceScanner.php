@@ -103,4 +103,57 @@ final class SourceScanner
 
         return $found;
     }
+
+    /**
+     * Penulisan ke properti static yang namanya ada di $properties (peka huruf besar-kecil), lewat
+     * class, static, self, atau object, dan deklarasi ulangnya di class lain. Membaca tidak dihitung.
+     *
+     * @param  list<string>  $properties  nama tanpa $
+     * @return list<array{int, string}>
+     */
+    public static function staticPropertyWrites(string $code, array $properties): array
+    {
+        $found = [];
+
+        foreach ((new NodeFinder)->find(self::parse($code), fn (Node $node) => true) as $node) {
+            if ($node instanceof Node\Stmt\Property && $node->isStatic()) {
+                foreach ($node->props as $property) {
+                    if (in_array($property->name->toString(), $properties, true)) {
+                        $found[] = [$property->getStartLine(), '$'.$property->name];
+                    }
+                }
+            }
+
+            $targets = match (true) {
+                $node instanceof Node\Expr\Assign, $node instanceof Node\Expr\AssignOp,
+                $node instanceof Node\Expr\PreInc, $node instanceof Node\Expr\PostInc,
+                $node instanceof Node\Expr\PreDec, $node instanceof Node\Expr\PostDec => [$node->var],
+                // Referensi di kanan juga, karena nilainya bisa diubah lewat variabel di kiri.
+                $node instanceof Node\Expr\AssignRef => [$node->var, $node->expr],
+                $node instanceof Node\Stmt\Foreach_ => [$node->keyVar, $node->valueVar],
+                $node instanceof Node\ArrayItem && $node->byRef => [$node->value],
+                default => [],
+            };
+
+            // Destructuring ([X::$a, X::$b] = ...) bisa bersarang.
+            while ($targets !== []) {
+                $target = array_shift($targets);
+
+                if ($target instanceof Node\Expr\List_) {
+                    foreach ($target->items as $item) {
+                        // Item ber-& sudah diperiksa sebagai ArrayItem di atas.
+                        if ($item !== null && ! $item->byRef) {
+                            $targets[] = $item->value;
+                        }
+                    }
+                } elseif ($target instanceof Node\Expr\StaticPropertyFetch
+                    && $target->name instanceof Node\VarLikeIdentifier
+                    && in_array($target->name->toString(), $properties, true)) {
+                    $found[] = [$target->getStartLine(), '$'.$target->name];
+                }
+            }
+        }
+
+        return $found;
+    }
 }
