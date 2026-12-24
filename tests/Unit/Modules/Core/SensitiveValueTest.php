@@ -1,0 +1,277 @@
+<?php
+
+// Semua nomor di sini karangan. Kode wilayah 99 tidak ada, jadi NIK-nya fiktif.
+
+use App\Modules\Core\Contracts\InvalidSensitiveValue;
+use App\Modules\Core\Contracts\SensitiveValue;
+use Symfony\Component\VarDumper\Cloner\VarCloner;
+use Symfony\Component\VarDumper\Dumper\CliDumper;
+
+const NIK_NILAI_SENSITIF = '9971054505900005';
+
+/** Menangkap penolakan beserta argumen jejaknya, tanpa frame milik Pest. */
+function tolakNilaiSensitif(SensitiveValue $jenis, mixed $nilai): ?InvalidSensitiveValue
+{
+    try {
+        $jenis->normalize($nilai);
+
+        return null;
+    } catch (InvalidSensitiveValue $galat) {
+        $jejak = $galat->getTrace();
+        $batas = array_search(__FUNCTION__, array_column($jejak, 'function'), true);
+        new ReflectionProperty(Exception::class, 'trace')->setValue($galat, array_slice($jejak, 0, $batas));
+
+        return $galat;
+    }
+}
+
+/** @return list<string> Potongan enam karakter dari $nilai yang terlihat di $isi, termasuk di argumen jejaknya. */
+function bocorNilaiSensitif(mixed $isi, string $nilai): array
+{
+    $tampak = new CliDumper()->dump(new VarCloner()->cloneVar($isi), true).print_r($isi, true).$isi;
+    $potongan = array_map(fn (int $awal) => substr($nilai, $awal, 6), range(0, strlen($nilai) - 6));
+
+    return array_values(array_filter($potongan, fn (string $satu) => str_contains($tampak, $satu)));
+}
+
+/** @param list<string> $ketikan */
+function expectDitolakNilaiSensitif(SensitiveValue $jenis, string $alasan, array $ketikan): void
+{
+    foreach ($ketikan as $satu) {
+        $galat = tolakNilaiSensitif($jenis, $satu);
+
+        expect($galat?->getMessage())->toBe("{$jenis->label()} ditolak: {$alasan}.", json_encode($satu))
+            ->and(bocorNilaiSensitif($galat, $satu))->toBe([])
+            ->and($jenis->normalizeForSearch($satu))->toBeNull();
+    }
+}
+
+beforeEach(function () {
+    // php.ini produksi sudah membuang argumen; dinyalakan supaya tes ini benar-benar menguji kode.
+    $this->semula = ini_set('zend.exception_ignore_args', '0');
+});
+
+afterEach(function () {
+    ini_set('zend.exception_ignore_args', (string) $this->semula);
+});
+
+dataset('contoh nilai sensitif', [
+    'NIK' => [SensitiveValue::Nik, NIK_NILAI_SENSITIF],
+    'rekening' => [SensitiveValue::BankAccount, '0099123456'],
+    'BPJS Kesehatan' => [SensitiveValue::BpjsHealth, '0009912345678'],
+    'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, '099J1234567'],
+]);
+
+it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (SensitiveValue $jenis, int $min, int $maks, string $pesan) {
+    $angka = fn (int $panjang) => substr('00991234567899123456789', 0, $panjang);
+
+    foreach ([$min, $maks] as $pas) {
+        expect($jenis->normalize($angka($pas)))->toBe($angka($pas));
+    }
+
+    foreach ([1, $min - 1, $maks + 1] as $salah) {
+        expect(tolakNilaiSensitif($jenis, $angka($salah))?->getMessage())->toBe($pesan)
+            ->and($jenis->normalizeForSearch($angka($salah)))->toBeNull();
+    }
+})->with([
+    'NIK' => [SensitiveValue::Nik, 16, 16, 'NIK ditolak: harus tepat 16 angka.'],
+    'rekening' => [SensitiveValue::BankAccount, 6, 20, 'Nomor rekening ditolak: harus 6 sampai 20 angka.'],
+    'BPJS Kesehatan' => [SensitiveValue::BpjsHealth, 13, 13, 'Nomor BPJS Kesehatan ditolak: harus tepat 13 angka.'],
+    'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, 11, 11, 'Nomor BPJS Ketenagakerjaan ditolak: harus tepat 11 angka atau huruf A sampai Z.'],
+]);
+
+it('menghasilkan nilai yang sama saat menyimpan dan mencari, apa pun pemisahnya', function (SensitiveValue $jenis, string $baku) {
+    $pemisah = [
+        // Spasi dan karakter kontrol.
+        ' ', "\t", "\r\n", "\0", "\x7F", "\u{85}", "\u{A0}", "\u{2007}", "\u{2028}", "\u{202F}", "\u{3000}",
+        // Tak terlihat: soft hyphen, penanda arah, lebar nol, BOM, pengisi Hangul, pemilih variasi, tag.
+        "\u{AD}", "\u{34F}", "\u{61C}", "\u{115F}", "\u{1160}", "\u{180E}", "\u{200B}", "\u{200D}", "\u{202E}", "\u{2060}",
+        "\u{2066}", "\u{3164}", "\u{FE0F}", "\u{FEFF}", "\u{FFA0}", "\u{E0020}", "\u{E0100}",
+        // Tanda baca.
+        '-', "\u{2010}", "\u{2011}", '.', ',', '/', '(', ')',
+    ];
+
+    foreach ($pemisah as $satu) {
+        $ketikan = $satu.substr($baku, 0, 4).$satu.$satu.substr($baku, 4).$satu;
+        $hasil[bin2hex($satu)] = [$jenis->normalize($ketikan), $jenis->normalizeForSearch($ketikan)];
+    }
+
+    expect(array_filter($hasil, fn (array $dua) => $dua !== [$baku, $baku]))->toBe([])
+        ->and($jenis->normalize($baku))->toBe($baku);
+})->with('contoh nilai sensitif');
+
+it('menyamakan huruf hanya di BPJS Ketenagakerjaan', function () {
+    expect(SensitiveValue::BpjsEmployment->normalize('99jk-000001z'))->toBe('99JK000001Z')
+        ->and(SensitiveValue::BpjsEmployment->normalize('99JK000001Z'))->toBe('99JK000001Z')
+        ->and(SensitiveValue::BpjsEmployment->normalizeForSearch('99Jk000001z'))->toBe('99JK000001Z');
+});
+
+it('menganggap null, teks kosong, dan pemisah saja sebagai kosong', function (SensitiveValue $jenis) {
+    foreach ([null, '', ' ', "\u{A0}\u{200B}\n", '-', '( / )'] as $kosong) {
+        expect($jenis->normalize($kosong))->toBeNull()->and($jenis->normalizeForSearch($kosong))->toBeNull();
+    }
+
+    expect(tolakNilaiSensitif($jenis, '0'))->not->toBeNull();
+})->with('contoh nilai sensitif');
+
+it('menolak yang bukan teks', function (SensitiveValue $jenis, string $baku) {
+    $objek = new class($baku) implements Stringable
+    {
+        public function __construct(private string $isi) {}
+
+        public function __toString(): string
+        {
+            return $this->isi;
+        }
+    };
+
+    foreach ([9971054505900005, 0, 9971054505900005.0, true, false, [$baku], [], $objek] as $bukanTeks) {
+        $galat = tolakNilaiSensitif($jenis, $bukanTeks);
+
+        expect($galat?->getMessage())->toEndWith(' ditolak: harus berupa teks.')
+            ->and(bocorNilaiSensitif($galat, $baku))->toBe([])
+            ->and(bocorNilaiSensitif($galat, NIK_NILAI_SENSITIF))->toBe([])
+            ->and($jenis->normalizeForSearch($bukanTeks))->toBeNull();
+    }
+})->with('contoh nilai sensitif');
+
+it('menolak akhiran .0 dan .00 dari Excel, juga bila tertutup pemisah lain', function (SensitiveValue $jenis, string $baku) {
+    // Tanpa penolakan ini, membuang titiknya menghasilkan panjang yang sah.
+    [$satuNol, $duaNol] = [substr($baku, 0, -1).'.0', substr($baku, 0, -2).'.00'];
+    $ketikan = [$satuNol, $duaNol, "({$satuNol})", ". {$satuNol}", substr($satuNol, 0, -1).' 0', substr($duaNol, 0, -1)."\u{200B}0"];
+    foreach ([' ', "\u{A0}", "\u{200B}", "\n", '-', ',', '/', ')', '.'] as $penutup) {
+        array_push($ketikan, $satuNol.$penutup, $duaNol.$penutup);
+    }
+
+    foreach ($ketikan as $satu) {
+        expect(tolakNilaiSensitif($jenis, $satu)?->getMessage())->toEndWith(' ditolak: berakhiran .0 atau .00 dari Excel, isi ulang sebagai teks.')
+            ->and($jenis->normalizeForSearch($satu))->toBeNull();
+    }
+})->with('contoh nilai sensitif');
+
+it('menerima titik dan nol yang bukan akhiran Excel', function () {
+    expect(SensitiveValue::BankAccount->normalize('0099.0123.05'))->toBe('0099012305')
+        ->and(SensitiveValue::BankAccount->normalize('99.123.000'))->toBe('99123000');
+});
+
+it('menolak akhiran ,0 dan ,00 dari Excel berbahasa Indonesia', function (SensitiveValue $jenis, string $baku) {
+    [$satuNol, $duaNol] = [substr($baku, 0, -1).',0', substr($baku, 0, -2).',00'];
+    $ketikan = [strtolower($satuNol), "({$satuNol})", substr($satuNol, 0, -1).' 0', substr($duaNol, 0, -1)."\u{200B}0", substr($baku, 0, -2).'.0,0'];
+    foreach (['', ' ', "\u{A0}", "\n", '-', ',', '/', ')', '.'] as $penutup) {
+        array_push($ketikan, $satuNol.$penutup, $duaNol.$penutup);
+    }
+
+    expectDitolakNilaiSensitif($jenis, 'berakhiran ,0 atau ,00 dari Excel, isi ulang sebagai teks', $ketikan);
+})->with('contoh nilai sensitif');
+
+it('menolak rekening yang berisi dua nomor atau lebih, apa pun pemisahnya', function (string $pemisah) {
+    $gabung = fn (string ...$kelompok) => implode($pemisah, $kelompok);
+
+    expectDitolakNilaiSensitif(SensitiveValue::BankAccount, 'berisi lebih dari satu nomor, isi satu rekening saja', [
+        $gabung('0099123456', '0099654321'), $gabung('009912', '009934'), $gabung('009912', '009934', '009956'), $gabung('009912', '34', '009956'),
+    ]);
+
+    // Tepat di bawah batasnya, dan jenis lain tidak terkena aturan ini.
+    expect(SensitiveValue::BankAccount->normalize($gabung('009912', '34567')))->toBe('00991234567')
+        ->and(SensitiveValue::BankAccount->normalize($gabung('00991', '2345678')))->toBe('009912345678')
+        ->and(SensitiveValue::Nik->normalize($gabung('99710545', '05900005')))->toBe(NIK_NILAI_SENSITIF)
+        ->and(SensitiveValue::BpjsHealth->normalize($gabung('0009912', '345678')))->toBe('0009912345678');
+})->with([' ', "\n", '/', ' / ', ',', ', ', '.', '-', ') (', "\u{A0}", "\u{200B}", "\0"]);
+
+it('menerima rekening berformat wajar', function (string $ketikan, string $baku) {
+    expect(SensitiveValue::BankAccount->normalize($ketikan))->toBe($baku)
+        ->and(SensitiveValue::BankAccount->normalizeForSearch($ketikan))->toBe($baku);
+})->with([['0123-01-000123-50-0', '012301000123500'], ['123-00-0123456-7', '1230001234567'], ['0099,0123,05', '0099012305'], ['99.123,000', '99123000']]);
+
+it('menolak BPJS Ketenagakerjaan yang bukan nomor atau disamarkan', function (string $alasan, array $ketikan) {
+    expectDitolakNilaiSensitif(SensitiveValue::BpjsEmployment, $alasan, $ketikan);
+})->with([
+    'tanpa angka' => ['tidak memuat angka', ['BELUM DAFTAR', 'belum-daftar', "Belum,\u{A0}Daftar.", 'XXXXXXXXXXX']],
+    'notasi ilmiah' => ['berupa notasi ilmiah dari Excel, isi ulang sebagai teks', [
+        '1.2345678E10', '1,2345678e10', '1.2345678E-10', '-1,2345678E10', '(1.2345678E10)', '1.2345678 E10', '1.2345678E10.', ',1.2345678e10,', '12.345678E10',
+    ]],
+    'tiga X' => ['disamarkan dengan huruf X, isi nomor lengkapnya', [
+        '1234XXX8901', '1234xxx8901', '1234-X-X-X-8901', '1234.x,X x/8901', "1234X\u{200B}XX8901", 'XXX12345678', '12345678xxx', '123XXXXX901',
+    ]],
+]);
+
+it('tetap menerima nomor lama BPJS Ketenagakerjaan yang mirip', function (string $ketikan, string $baku) {
+    expect(SensitiveValue::BpjsEmployment->normalize($ketikan))->toBe($baku);
+})->with([
+    ['12345678e10', '12345678E10'], ['99-12345678-E', '9912345678E'], ['99.123.45E678', '9912345E678'], ['1.2345678F10', '12345678F10'],
+    ['1234xx78901', '1234XX78901'], ['12XX45XX901', '12XX45XX901'], ['ABCDEFGHIJ1', 'ABCDEFGHIJ1'],
+]);
+
+it('menolak karakter lain, bukan membersihkannya diam-diam', function (SensitiveValue $jenis, string $nilai) {
+    expect(tolakNilaiSensitif($jenis, $nilai)?->getMessage())->toContain(' ditolak: harus ')
+        ->and($jenis->normalizeForSearch($nilai))->toBeNull();
+})->with(function () {
+    $contoh = [
+        [SensitiveValue::Nik, NIK_NILAI_SENSITIF],
+        [SensitiveValue::BankAccount, '0099123456'],
+        [SensitiveValue::BpjsHealth, '0009912345678'],
+        [SensitiveValue::BpjsEmployment, '09912345678'],
+    ];
+
+    foreach ($contoh as [$jenis, $baku]) {
+        yield "{$jenis->name} notasi ilmiah" => [$jenis, '9.97E+15'];
+        yield "{$jenis->name} disamarkan" => [$jenis, substr_replace($baku, '****', 4, 4)];
+
+        // Digit Arab, digit lebar penuh, huruf non-ASCII, dan tanda yang tidak ada di daftar pemisah.
+        foreach (['٣', '３', 'É', 'ı', 'А', '+', '*', '_', "'"] as $asing) {
+            yield "{$jenis->name} diganti {$asing}" => [$jenis, substr_replace($baku, $asing, 5, 1)];
+            yield "{$jenis->name} ditambah {$asing}" => [$jenis, $baku.$asing];
+        }
+
+        foreach ($jenis === SensitiveValue::BpjsEmployment ? [] : ['O', 'o', 'A', 'z'] as $huruf) {
+            yield "{$jenis->name} huruf {$huruf}" => [$jenis, substr_replace($baku, $huruf, 5, 1)];
+        }
+    }
+});
+
+it('menolak UTF-8 rusak, bukan menganggapnya kosong', function (SensitiveValue $jenis, string $baku) {
+    foreach (["{$baku}\xA0", "\xFF", "\xC3", "\xED\xA0\x80"] as $rusak) {
+        expect(tolakNilaiSensitif($jenis, $rusak)?->getMessage())->toEndWith(' ditolak: teksnya rusak, bukan UTF-8.')
+            ->and($jenis->normalizeForSearch($rusak))->toBeNull();
+    }
+})->with('contoh nilai sensitif');
+
+it('tidak memperlihatkan nilai di pesan maupun jejak', function (SensitiveValue $jenis, string $baku) {
+    foreach (["{$baku}\xFF", "{$baku}.0", "{$baku}*", str_repeat($baku, 3)] as $salah) {
+        $galat = tolakNilaiSensitif($jenis, $salah);
+
+        expect($galat?->type)->toBe($jenis)
+            ->and($galat->getPrevious())->toBeNull()
+            ->and(bocorNilaiSensitif($galat, $baku))->toBe([]);
+    }
+
+    // Pemeriksanya sendiri memang mengenali nilai di argumen jejak. Hanya frame $lempar yang disisakan,
+    // karena frame Pest di bawahnya membuat print_r() dan dump() mencetak seluruh isi Pest.
+    $lempar = fn (string $nilai) => throw new LogicException;
+    expect(fn () => $lempar($baku))->toThrow(function (LogicException $galat) use ($baku, $lempar) {
+        new ReflectionProperty(Exception::class, 'trace')->setValue($galat, array_slice($galat->getTrace(), 0, 1));
+
+        expect(array_column($galat->getTrace(), 'function'))->toBe([new ReflectionFunction($lempar)->getName()])
+            ->and($galat->getTrace()[0]['args'])->toBe([$baku])
+            ->and(bocorNilaiSensitif($galat, $baku))->not->toBe([]);
+    });
+})->with('contoh nilai sensitif');
+
+it('merahasiakan setiap parameter, termasuk yang exception-nya ditangkap sendiri', function () {
+    foreach (new ReflectionEnum(SensitiveValue::class)->getMethods() as $method) {
+        foreach ($method->isInternal() ? [] : $method->getParameters() as $parameter) {
+            $rahasia["{$method->name}:{$parameter->name}"] = $parameter->getAttributes(SensitiveParameter::class) !== [];
+        }
+    }
+
+    expect($rahasia)->not->toBeEmpty()->not->toContain(false);
+});
+
+it('tidak mengubah nama jenis yang dipakai blind index', function (string $nama, SensitiveValue $jenis) {
+    expect($jenis->value)->toBe($nama);
+})->with([
+    ['nik', SensitiveValue::Nik],
+    ['bank_account', SensitiveValue::BankAccount],
+    ['bpjs_health', SensitiveValue::BpjsHealth],
+    ['bpjs_employment', SensitiveValue::BpjsEmployment],
+]);
