@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace App\Modules\Core\Files;
 
 use App\Models\User;
+use App\Modules\Core\Contracts\AccessLogger;
 use App\Modules\Core\Contracts\FileVault;
+use App\Modules\Core\Contracts\OpenedFile;
+use App\Modules\Core\Enums\AccessAction;
 use App\Modules\Core\Models\File;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
@@ -17,8 +24,8 @@ use SensitiveParameter;
 use Throwable;
 
 /**
- * Menyimpan berkas ke disk `berkas` dengan uuid sebagai namanya, dan keterangannya ke tabel `files`.
- * Internal modul Core; pemanggil memakai FileVault.
+ * Menyimpan berkas ke disk `berkas` dengan uuid sebagai namanya, dan keterangannya ke tabel `files`,
+ * lalu membukanya lagi untuk yang berhak. Internal modul Core; pemanggil memakai FileVault.
  */
 final readonly class EncryptedFileVault implements FileVault
 {
@@ -26,6 +33,9 @@ final readonly class EncryptedFileVault implements FileVault
 
     public function __construct(
         private FileSealer $sealer,
+        private FileCipher $cipher,
+        private Gate $gate,
+        private AccessLogger $accessLog,
         private Factory $disks,
         private LoggerInterface $log,
     ) {}
@@ -57,6 +67,47 @@ final readonly class EncryptedFileVault implements FileVault
         $this->save($file, $sealed);
 
         return $file;
+    }
+
+    public function open(string $uuid, ?User $reader, AccessAction $action = AccessAction::View): OpenedFile
+    {
+        // PostgreSQL menolak uuid yang salah bentuk dengan galat. Baris yang terhapus ikut dicari,
+        // supaya yang tidak berhak mendapat jawaban yang sama untuk semua berkas.
+        $file = Str::isUuid($uuid) ? File::withTrashed()->where('uuid', $uuid)->first() : null;
+
+        if ($file === null) {
+            throw (new ModelNotFoundException)->setModel(File::class);
+        }
+
+        if ($reader === null) {
+            throw new AuthorizationException;
+        }
+
+        $this->gate->forUser($reader)->authorize('view', $file);
+
+        if ($file->trashed() || ($file->expires_at !== null && now()->gte($file->expires_at))) {
+            throw (new ModelNotFoundException)->setModel(File::class);
+        }
+
+        // Seluruh isinya sudah diperiksa saat baris ini selesai, jadi berkas rusak tidak ikut tercatat.
+        $chunks = $this->cipher->open($this->sealed($file->uuid), (string) $file->wrapped_key, $file->uuid);
+        $opened = new OpenedFile($file->id, $file->getAttribute('type'), $file->size, $chunks);
+        $this->accessLog->record($reader, $action, $file);
+
+        return $opened;
+    }
+
+    /** @return resource */
+    private function sealed(string $uuid)
+    {
+        try {
+            $sealed = $this->disks->disk(self::DISK)->readStream($uuid);
+        } catch (FilesystemException) {
+            // Pesan aslinya memuat jalur di disk.
+            $sealed = null;
+        }
+
+        return $sealed ?? throw new FileCipherFailed('berkas tidak ada di disk atau tidak bisa dibaca');
     }
 
     /**
