@@ -31,7 +31,14 @@ Isi modul terdaftar sendiri dari letaknya. Jangan mendaftarkannya di `routes/con
 - **Perintah artisan** di `Console/`. Setiap file di sana harus berisi class yang nama dan
   namespace-nya sesuai letaknya. Satu file yang salah menghentikan semua perintah artisan.
 - **Jadwal** di `Routes/console.php` milik modul.
+- **Listener** di `Listeners/`. Parameter pertama `handle()` atau `__invoke()` harus bertipe event.
+  Class bantu tidak boleh ditaruh di sana.
 - **Migrasi** semua modul tetap di `database/migrations/`.
+
+Nama folder di dalam modul harus ada di daftar `tests/Arch/ModuleStructureTest.php`, dengan huruf besar
+dan kecil yang tepat. Bila butuh folder baru, tulis di PR dan usulkan lewat issue untuk qa-tester. Nama
+perintah artisan ditulis sebagai teks biasa di class-nya sendiri, dan tidak boleh sama dengan perintah
+lain.
 
 Yang sudah diatur kerangka dan harus diikuti kode baru:
 
