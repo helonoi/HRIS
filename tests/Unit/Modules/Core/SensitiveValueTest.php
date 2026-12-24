@@ -245,10 +245,15 @@ it('tidak memperlihatkan nilai di pesan maupun jejak', function (SensitiveValue 
             ->and(bocorNilaiSensitif($galat, $baku))->toBe([]);
     }
 
-    // Pemeriksanya sendiri memang mengenali nilai di argumen jejak.
+    // Pemeriksanya sendiri memang mengenali nilai di argumen jejak. Hanya frame $lempar yang disisakan,
+    // karena frame Pest di bawahnya membuat print_r() dan dump() mencetak seluruh isi Pest.
     $lempar = fn (string $nilai) => throw new LogicException;
-    expect(fn () => $lempar($baku))->toThrow(function (LogicException $galat) use ($baku) {
-        expect(bocorNilaiSensitif($galat, $baku))->not->toBe([]);
+    expect(fn () => $lempar($baku))->toThrow(function (LogicException $galat) use ($baku, $lempar) {
+        new ReflectionProperty(Exception::class, 'trace')->setValue($galat, array_slice($galat->getTrace(), 0, 1));
+
+        expect(array_column($galat->getTrace(), 'function'))->toBe([new ReflectionFunction($lempar)->getName()])
+            ->and($galat->getTrace()[0]['args'])->toBe([$baku])
+            ->and(bocorNilaiSensitif($galat, $baku))->not->toBe([]);
     });
 })->with('contoh nilai sensitif');
 
