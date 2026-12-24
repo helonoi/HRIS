@@ -6,6 +6,7 @@ namespace App\Modules\Core\Casts;
 
 use App\Modules\Core\Contracts\HasEncryptedColumns;
 use App\Modules\Core\Contracts\SensitiveValue;
+use App\Modules\Core\Encryption\EncryptedQueryBuilder;
 use App\Modules\Core\Encryption\PiiCipher;
 use App\Modules\Core\Encryption\PiiDecryptionFailed;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
@@ -85,6 +86,15 @@ final readonly class EncryptedColumn implements CastsAttributes, ComparesCastabl
             // Dianggap berubah, supaya nilai lama yang rusak bisa ditimpa, juga dengan nomor yang sama.
             return false;
         }
+    }
+
+    /** Query untuk model ini, yang menolak kolom terenkripsinya. */
+    public static function queryFor(Model $model): EncryptedQueryBuilder
+    {
+        $connection = $model->getConnection();
+
+        return new EncryptedQueryBuilder($connection, $connection->getQueryGrammar(), $connection->getPostProcessor())
+            ->rejecting(self::columnsIn($model->getCasts()));
     }
 
     /** Tanpa trait, kolom index tidak tersembunyi dan bisa diisi langsung. */

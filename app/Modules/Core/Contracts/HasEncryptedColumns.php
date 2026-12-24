@@ -14,8 +14,9 @@ use LogicException;
  * `EncryptedColumn::of(SensitiveValue::Nik)`. Kolom `nik_index` terisi, tersembunyi, dan terjaga
  * sendiri. Kedua kolomnya bertipe `text`.
  *
- * Perubahan lewat query builder tidak melewati cast, jadi tabelnya juga perlu CHECK yang menolak nilai
- * polos dan pasangan yang tidak lengkap.
+ * Query model yang menyebut `nik` ditolak, kecuali untuk memeriksa kosong atau tidak. DB::table() dan SQL
+ * mentah tidak diperiksa, jadi tabelnya juga perlu CHECK yang menolak nilai polos dan pasangan yang tidak
+ * lengkap.
  *
  * @phpstan-require-extends Model
  */
@@ -49,7 +50,20 @@ trait HasEncryptedColumns
     {
         $this->requireHiddenColumns();
 
-        return parent::getDirtyForUpdate();
+        $dirty = parent::getDirtyForUpdate();
+
+        // Selalu dikirim berpasangan, juga bila hanya salah satunya yang berubah, misalnya setelah kunci index diganti.
+        foreach (EncryptedColumn::columnsIn($this->getCasts()) as $column) {
+            $pair = [$column => true, EncryptedColumn::indexColumn($column) => true];
+            $dirty += array_intersect_key($dirty, $pair) === [] ? [] : array_intersect_key($this->attributes, $pair);
+        }
+
+        return $dirty;
+    }
+
+    protected function newBaseQueryBuilder()
+    {
+        return EncryptedColumn::queryFor($this);
     }
 
     private function requireHiddenColumns(): void
