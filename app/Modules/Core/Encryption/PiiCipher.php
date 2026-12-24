@@ -29,7 +29,7 @@ final class PiiCipher
     {
         $keys = PiiKeys::load();
 
-        if (! $this->isCanonical($payload)) {
+        if (! self::isCiphertext($payload)) {
             throw new PiiDecryptionFailed('bentuknya bukan hasil enkripsi yang utuh');
         }
 
@@ -49,12 +49,21 @@ final class PiiCipher
         return hash_hmac('sha256', $value, $typeKey);
     }
 
-    /**
-     * MAC milik Encrypter hanya melindungi iv dan value. Bit sisa base64 dan nama kunci "tag" bisa
-     * berubah tanpa ditolak, jadi payload disusun ulang dan harus persis sama.
-     */
-    private function isCanonical(#[SensitiveParameter] string $payload): bool
+    public static function isBlindIndex(#[SensitiveParameter] mixed $value): bool
     {
+        return is_string($value) && preg_match('/^[0-9a-f]{64}$/D', $value) === 1;
+    }
+
+    /**
+     * Hanya bentuknya, tanpa membuka isinya. MAC milik Encrypter hanya melindungi iv dan value. Bit sisa
+     * base64 dan nama kunci "tag" bisa berubah tanpa ditolak, jadi payload disusun ulang dan harus persis sama.
+     */
+    public static function isCiphertext(#[SensitiveParameter] mixed $payload): bool
+    {
+        if (! is_string($payload)) {
+            return false;
+        }
+
         $fields = json_decode((string) base64_decode($payload, true), true);
 
         return is_array($fields)
