@@ -52,9 +52,9 @@ final class AlatUjiOrganisasi
      * @param  array<string, mixed>  $baris
      * @return list<string>
      */
-    public static function bedaDenganCheck(string $tabel, array $baris, string $constraint): array
+    public static function bedaDenganCheck(string $tabel, array $baris, string $constraint, string $kolom = 'name'): array
     {
-        $tulis = fn (string $nama) => self::penolak(fn () => DB::table($tabel)->insert([...$baris, 'name' => $nama]));
+        $tulis = fn (string $nama) => self::penolak(fn () => DB::table($tabel)->insert([...$baris, $kolom => $nama]));
         [$beda, $diperiksa] = [[], 0];
 
         // Semua karakter Unicode yang mungkin tidak terlihat. NUL tidak bisa disimpan PostgreSQL.
