@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Organization\Models;
 
 use App\Models\User;
+use App\Modules\Core\Casts\EncryptedColumn;
 use App\Modules\Core\Contracts\AuditsSafely;
+use App\Modules\Core\Contracts\HasEncryptedColumns;
+use App\Modules\Core\Contracts\SensitiveValue;
 use App\Modules\Organization\Policies\EmployeePolicy;
 use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -17,17 +20,29 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 /**
  * Karyawan. Model jangkar: modul lain boleh membacanya, tetapi hanya modul Organization yang
- * menulisnya, lewat SaveEmployee.
+ * menulisnya, lewat SaveEmployee. Nomor identitasnya terenkripsi, jadi dicari dengan whereEncrypted().
  */
 #[UseFactory(EmployeeFactory::class)]
 #[UsePolicy(EmployeePolicy::class)]
 final class Employee extends Model implements Auditable
 {
     /** @use HasFactory<EmployeeFactory> */
-    use AuditsSafely, HasFactory;
+    use AuditsSafely, HasEncryptedColumns, HasFactory;
+
+    protected $hidden = ['nik', 'bpjs_health_number', 'bpjs_employment_number'];
 
     /** @var list<string> Tanpa nama: isi `audits` tidak bisa dihapus, jadi permintaan hapus tidak akan bisa dipenuhi. */
     protected array $auditInclude = ['employee_number', 'user_id'];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'nik' => EncryptedColumn::of(SensitiveValue::Nik),
+            'bpjs_health_number' => EncryptedColumn::of(SensitiveValue::BpjsHealth),
+            'bpjs_employment_number' => EncryptedColumn::of(SensitiveValue::BpjsEmployment),
+        ];
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

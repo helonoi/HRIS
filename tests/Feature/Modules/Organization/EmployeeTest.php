@@ -121,12 +121,14 @@ it('mencatat nomor induk dan id akun di riwayat perubahan, tetapi namanya tidak 
     $lain->saveOrIgnore();
 
     $samar = ['name' => '[BERUBAH]'];
+    // Tercatat saat dibuat dan dihapus, juga bila kosong. Saat diubah, hanya bila nomornya ikut berubah.
+    $semua = [...$samar, ...array_fill_keys(['nik', 'nik_index', 'bpjs_health_number', 'bpjs_health_number_index', 'bpjs_employment_number', 'bpjs_employment_number_index'], '[BERUBAH]')];
     expect(AlatUjiOrganisasi::riwayat($karyawan))->toEqual([
-        ['created', [], ['employee_number' => 'EMP 01', 'user_id' => $akun->id, ...$samar]],
+        ['created', [], ['employee_number' => 'EMP 01', 'user_id' => $akun->id, ...$semua]],
         ['updated', ['employee_number' => 'EMP 01', 'user_id' => $akun->id, ...$samar], ['employee_number' => 'EMP 02', 'user_id' => $akunLain->id, ...$samar]],
         ['updated', ['user_id' => $akunLain->id, ...$samar], ['user_id' => $akunLain->id, ...$samar]],
-        ['deleted', ['employee_number' => 'EMP 02', 'user_id' => $akunLain->id, ...$samar], []],
-    ])->and(AlatUjiOrganisasi::riwayat($lain))->toEqual([['created', [], ['employee_number' => 'EMP 03', 'user_id' => null, ...$samar]]])
+        ['deleted', ['employee_number' => 'EMP 02', 'user_id' => $akunLain->id, ...$semua], []],
+    ])->and(AlatUjiOrganisasi::riwayat($lain))->toEqual([['created', [], ['employee_number' => 'EMP 03', 'user_id' => null, ...$semua]]])
         ->and(DB::scalar("select string_agg(audits::text, ' ') from audits"))->toContain('EMP 01')->not->toContain('Rahasia');
 });
 

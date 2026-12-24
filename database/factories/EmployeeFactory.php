@@ -21,4 +21,18 @@ class EmployeeFactory extends Factory
             'user_id' => null,
         ];
     }
+
+    /**
+     * Diisi lewat model, bukan di definition(), supaya raw() tidak memuat nomor polos yang ditolak CHECK.
+     * Nomor yang ditulis di create() atau make() tidak ditimpa, juga bila null.
+     */
+    public function configure(): static
+    {
+        return $this->afterMaking(fn (Employee $employee) => $employee->forceFill(array_diff_key([
+            // Kode wilayah 99 tidak ada, jadi nomornya tidak bisa milik orang sungguhan.
+            'nik' => fake()->unique()->numerify('99##############'),
+            'bpjs_health_number' => fake()->unique()->numerify('99999########'),
+            'bpjs_employment_number' => fake()->unique()->numerify('FIKTIF#####'),
+        ], $employee->getAttributes())));
+    }
 }
