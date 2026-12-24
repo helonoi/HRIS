@@ -2,9 +2,9 @@
 
 // Semua berkas contoh disusun di sini byte demi byte. Tidak ada dokumen sungguhan.
 
+use App\Modules\Core\Contracts\FileRejected;
 use App\Modules\Core\Contracts\FileType;
 use App\Modules\Core\Files\FileChecker;
-use App\Modules\Core\Files\FileRejected;
 
 const JENIS_BERKAS_TOLAK_TAK_TERBACA = 'Berkas ditolak: tidak ada atau tidak bisa dibaca.';
 const JENIS_BERKAS_TOLAK_KOSONG = 'Berkas ditolak: kosong.';

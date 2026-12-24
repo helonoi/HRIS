@@ -1,7 +1,7 @@
 <?php
 
+use App\Modules\Core\Contracts\FileRejected;
 use App\Modules\Core\Files\FileChecker;
-use App\Modules\Core\Files\FileRejected;
 
 /** Berkas biasa yang tidak bisa dibuka. chmod 0000 tidak dipakai karena tidak menghalangi root. */
 final class AliranUjiTakTerbaca

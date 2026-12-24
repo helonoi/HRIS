@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Files;
 
+use App\Modules\Core\Contracts\FileRejected;
 use App\Modules\Core\Contracts\FileType;
 use finfo;
 use SensitiveParameter;
