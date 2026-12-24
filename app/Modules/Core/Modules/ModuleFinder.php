@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Core\Modules;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Reflector;
 use PhpToken;
 use ReflectionClass;
+use ReflectionMethod;
 use Symfony\Component\Finder\Finder;
 
 /** Setiap folder langsung di bawah $path adalah satu modul. Dipakai ModuleServiceProvider. */
@@ -25,10 +27,7 @@ final readonly class ModuleFinder
     {
         $commands = [];
 
-        foreach ($this->files('#^[^/]+/Console/.+\.php$#') as $path => $file) {
-            $class = $this->namespace.'\\'.strtr(substr($file->getRelativePathname(), 0, -strlen('.php')), '/', '\\');
-            $this->load($path, $class);
-
+        foreach ($this->classes('Console') as $class) {
             if (is_subclass_of($class, Command::class) && ! (new ReflectionClass($class))->isAbstract()) {
                 $commands[] = $class;
             }
@@ -41,6 +40,84 @@ final readonly class ModuleFinder
     public function scheduleFiles(): array
     {
         return array_keys(iterator_to_array($this->files('#^[^/]+/Routes/console\.php$#')));
+    }
+
+    /**
+     * Folder Listeners/ tiap modul, untuk penemuan event Laravel. Isinya diperiksa di sini, karena Laravel
+     * melewati listener yang salah tanpa pesan. Class abstrak, interface, trait, dan enum boleh ada.
+     *
+     * @return list<string>
+     *
+     * @throws InvalidModule
+     */
+    public function listenerPaths(): array
+    {
+        $paths = glob("{$this->path}/*/Listeners", GLOB_ONLYDIR) ?: [];
+
+        // Tanpa folder Listeners/, isi modul tidak perlu dibaca.
+        foreach ($paths === [] ? [] : $this->classes('Listeners') as $path => $class) {
+            $reflection = new ReflectionClass($class);
+            $problem = $reflection->isInstantiable() ? $this->listenerProblem($reflection) : null;
+
+            if ($problem !== null) {
+                throw new InvalidModule($path, $class, $problem);
+            }
+        }
+
+        return $paths;
+    }
+
+    /**
+     * Alasan Laravel tidak akan menjalankan listener ini, atau null bila tidak ada masalah.
+     *
+     * @param  ReflectionClass<object>  $listener
+     */
+    private function listenerProblem(ReflectionClass $listener): ?string
+    {
+        // DiscoverEvents menebak nama class dari nama file dengan Str::camel(), yang membuang garis bawah.
+        if (str_contains($listener->name, '_')) {
+            return 'nama class atau foldernya memuat garis bawah, sehingga tidak ditemukan Laravel';
+        }
+
+        $handlers = array_filter(
+            $listener->getMethods(ReflectionMethod::IS_PUBLIC),
+            fn (ReflectionMethod $method): bool => str_starts_with($method->name, 'handle') || $method->name === '__invoke',
+        );
+
+        foreach ($handlers as $handler) {
+            $parameter = $handler->getParameters()[0] ?? null;
+            $events = $parameter === null ? [] : Reflector::getParameterClassNames($parameter);
+
+            if ($events === []) {
+                return "parameter pertama {$handler->name}() tidak bertipe event";
+            }
+
+            // Lupa menulis `use` membuat tipenya menunjuk class yang tidak ada, dan listener tidak pernah berjalan.
+            foreach ($events as $event) {
+                if (! class_exists($event) && ! interface_exists($event)) {
+                    return "event {$event} di {$handler->name}() tidak ada";
+                }
+            }
+        }
+
+        return $handlers === [] ? 'tidak ada method public handle() atau __invoke()' : null;
+    }
+
+    /**
+     * Semua class di folder itu, termasuk subfoldernya, setelah dipastikan sesuai letaknya.
+     *
+     * @return iterable<string, class-string>
+     *
+     * @throws InvalidModule
+     */
+    private function classes(string $folder): iterable
+    {
+        foreach ($this->files("#^[^/]+/{$folder}/.+\.php$#") as $path => $file) {
+            $class = $this->namespace.'\\'.strtr(substr($file->getRelativePathname(), 0, -strlen('.php')), '/', '\\');
+            $this->load($path, $class);
+
+            yield $path => $class;
+        }
     }
 
     private function files(string $pattern): Finder

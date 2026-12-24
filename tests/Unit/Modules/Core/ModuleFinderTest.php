@@ -66,6 +66,49 @@ it('menolak class yang benar tetapi tidak bisa dimuat', function () {
     expect(fn () => $this->penemu->commands())->toThrow(InvalidModule::class, 'composer dump-autoload');
 });
 
+it('menemukan folder listener, dan menerima class abstrak serta modul tanpa Listeners/', function () {
+    $penemu = new ModuleFinder(FOLDER_MODUL_FIKTIF, 'Tests\Fixtures\ModulFiktif');
+
+    expect($penemu->listenerPaths())->toBe([FOLDER_MODUL_FIKTIF.'/Contoh/Listeners', FOLDER_MODUL_FIKTIF.'/Penerima/Listeners'])
+        ->and($this->penemu->listenerPaths())->toBe([]);
+});
+
+it('menolak listener dengan namespace yang salah', function () {
+    mkdir("{$this->folder}/Cuti/Listeners");
+    ($this->tulis)('Cuti/Listeners/CatatCuti.php', 'namespace App\Modules\Leave\Listeners; class CatatCuti {}');
+
+    expect(fn () => $this->penemu->listenerPaths())->toThrow(new InvalidModule(
+        "{$this->folder}/Cuti/Listeners/CatatCuti.php", 'App\Modules\Cuti\Listeners\CatatCuti', 'isinya App\Modules\Leave\Listeners\CatatCuti',
+    ));
+});
+
+it('menolak listener yang dilewati Laravel tanpa pesan', function (string $awalan, string $isi, string $masalah) {
+    // Nama acak, karena class yang sudah dimuat tidak bisa dimuat ulang.
+    $nama = $awalan.bin2hex(random_bytes(8));
+    mkdir("{$this->folder}/Cuti/Listeners");
+    ($this->tulis)("Cuti/Listeners/{$nama}.php", "namespace App\Modules\Cuti\Listeners; class {$nama} { {$isi} }");
+    require "{$this->folder}/Cuti/Listeners/{$nama}.php";
+
+    expect(fn () => $this->penemu->listenerPaths())->toThrow(new InvalidModule(
+        "{$this->folder}/Cuti/Listeners/{$nama}.php", "App\Modules\Cuti\Listeners\\{$nama}", $masalah,
+    ));
+})->with([
+    'tanpa tipe' => ['Catat', 'public function handle($event) {}', 'parameter pertama handle() tidak bertipe event'],
+    'tipe bukan class' => ['Catat', 'public function handle(object $event) {}', 'parameter pertama handle() tidak bertipe event'],
+    'tanpa parameter' => ['Catat', 'public function __invoke() {}', 'parameter pertama __invoke() tidak bertipe event'],
+    'salah satu method tanpa tipe' => [
+        'Catat', 'public function handle(\stdClass $event) {} public function handleLain($event) {}',
+        'parameter pertama handleLain() tidak bertipe event',
+    ],
+    'event tidak ada, misalnya lupa use' => [
+        'Catat', 'public function handle(\stdClass|CutiDisetujui $event) {}', 'event App\Modules\Cuti\Listeners\CutiDisetujui di handle() tidak ada',
+    ],
+    'tanpa method public' => ['Catat', 'protected function handle(\stdClass $event) {}', 'tidak ada method public handle() atau __invoke()'],
+    'garis bawah di nama' => [
+        'Catat_', 'public function handle(\stdClass $event) {}', 'nama class atau foldernya memuat garis bawah, sehingga tidak ditemukan Laravel',
+    ],
+]);
+
 it('menolak folder modul yang tidak ada', function () {
     expect(fn () => (new ModuleFinder("{$this->folder}/tidak-ada", 'App\Modules'))->commands())->toThrow('tidak-ada');
 });
