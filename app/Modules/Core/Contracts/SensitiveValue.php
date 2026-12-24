@@ -65,7 +65,7 @@ enum SensitiveValue: string
 
         $reason = match (true) {
             // Dihitung dari teks asli, karena tanpa pemisah dua rekening menyatu menjadi satu nomor.
-            $this === self::BankAccount && preg_match_all('/[0-9]{6,}/', $value) >= 2 => 'berisi lebih dari satu nomor, isi satu rekening saja',
+            $this === self::BankAccount && self::holdsSeveralAccounts($value) => 'berisi lebih dari satu nomor, isi satu rekening saja',
             $this !== self::BpjsEmployment => null,
             preg_match('/[0-9]/', $text) !== 1 => 'tidak memuat angka',
             // Tanda minus pangkatnya sudah terbuang sebagai tanda hubung.
@@ -93,6 +93,27 @@ enum SensitiveValue: string
         } catch (InvalidSensitiveValue) {
             return null;
         }
+    }
+
+    private static function holdsSeveralAccounts(#[SensitiveParameter] string $value): bool
+    {
+        if (preg_match_all('/[0-9]{6,}/', $value) >= 2) {
+            return true;
+        }
+
+        // Satu tanda setiap kali, supaya 1234,567,890 / 0987,654,321 ketahuan dan 123,456,789,012 tetap satu nomor.
+        foreach (['#/#', '/,/', '/\R/u'] as $separator) {
+            $accounts = array_filter(
+                preg_split($separator, $value),
+                fn (#[SensitiveParameter] string $part) => preg_match_all('/[0-9]/', $part) >= 6,
+            );
+
+            if (count($accounts) >= 2) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function label(): string
