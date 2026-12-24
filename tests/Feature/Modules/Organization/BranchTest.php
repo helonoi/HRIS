@@ -10,13 +10,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
-it('membuat cabang yang aktif, dengan spasi di awal dan akhir nama dibuang', function () {
+it('membuat cabang yang aktif, dengan spasi di namanya dirapikan', function () {
     $badan = LegalEntity::factory()->create();
     $cabang = app(SaveBranch::class)->handle($badan, "\tCabang  Uji ", BranchTimeZone::Makassar)->fresh();
 
-    // Spasi ganda di tengah nama tidak diubah.
     expect([$cabang->legal_entity_id, $cabang->name, $cabang->time_zone, $cabang->is_active])
-        ->toBe([$badan->id, 'Cabang  Uji', BranchTimeZone::Makassar, true]);
+        ->toBe([$badan->id, 'Cabang Uji', BranchTimeZone::Makassar, true]);
 });
 
 it('menolak nama cabang yang sudah dipakai di badan hukum yang sama saja', function (string $nama) {
@@ -54,11 +53,25 @@ it('menolak nama cabang yang kosong', function (string $nama) {
         ->and(Branch::query()->count())->toBe(0);
 })->with(AlatUjiOrganisasi::NAMA_KOSONG);
 
-it('membuang karakter yang sama persis dengan yang ditolak CHECK di tabel cabang', function () {
+it('membatasi nama cabang 150 karakter, juga lewat SQL', function () {
+    // Dua byte per karakter, supaya hitungan per byte ketahuan.
+    [$pas, $lebih] = [str_repeat('é', 150), str_repeat('é', 151)];
+    $badan = LegalEntity::factory()->create();
+    $simpan = fn (string $nama) => app(SaveBranch::class)->handle($badan, $nama, BranchTimeZone::Jakarta);
+    $tulis = fn (string $nama) => AlatUjiOrganisasi::penolak(fn () => DB::table('branches')->insert(Branch::factory()->raw(['name' => $nama])));
+
+    expect(fn () => $simpan($lebih))->toThrow(NameRejected::class, 'Nama paling panjang 150 karakter.')
+        ->and($tulis($lebih))->toBe('branches_name_check')
+        ->and($tulis($pas))->toBeNull()
+        ->and($simpan($pas)->fresh()->name)->toBe($pas);
+});
+
+it('merapikan karakter yang sama persis dengan yang ditolak CHECK di tabel cabang', function () {
     $baris = Branch::factory()->raw();
 
     expect(AlatUjiOrganisasi::bedaDenganCheck('branches', $baris, 'branches_name_check'))->toBe([])
-        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('branches')->insert([...$baris, 'name' => ''])))->toBe('branches_name_check');
+        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('branches')->insert([...$baris, 'name' => ''])))->toBe('branches_name_check')
+        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('branches')->insert([...$baris, 'name' => 'Uji  Satu'])))->toBe('branches_name_check');
 });
 
 it('hanya menerima zona waktu yang ada di enum, juga lewat SQL', function () {

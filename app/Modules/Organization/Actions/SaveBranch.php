@@ -14,7 +14,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 /** Menambah cabang, atau mengubahnya bila modelnya diberikan. Internal modul Organization. */
 final readonly class SaveBranch
 {
-    /** @throws NameRejected Nama kosong atau sudah dipakai di badan hukum yang sama. */
+    /** @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai di badan hukum yang sama. */
     public function handle(LegalEntity $legalEntity, string $name, BranchTimeZone $timeZone, Branch $branch = new Branch): Branch
     {
         $branch->name = NameCleaner::clean($name);
