@@ -178,6 +178,35 @@ it('menolak rekening yang berisi dua nomor atau lebih, apa pun pemisahnya', func
         ->and(SensitiveValue::BpjsHealth->normalize($gabung('0009912', '345678')))->toBe('0009912345678');
 })->with([' ', "\n", '/', ' / ', ',', ', ', '.', '-', ') (', "\u{A0}", "\u{200B}", "\0"]);
 
+it('menolak dua rekening berkelompok pendek yang dipisah garis miring, koma, atau baris baru', function (string $tanda) {
+    foreach ([$tanda, " {$tanda} ", "\u{A0}{$tanda}\t"] as $pemisah) {
+        expectDitolakNilaiSensitif(SensitiveValue::BankAccount, 'berisi lebih dari satu nomor, isi satu rekening saja', [
+            "1234-567-890{$pemisah}0987-654-321", "1234.567 890{$pemisah}0987 654.321", "123-456{$pemisah}654-321",
+            "123-456{$pemisah}654-321{$pemisah}0099-88", "123-456{$pemisah}7{$pemisah}654-321",
+        ]);
+
+        // Tepat di bawah batasnya, dan jenis lain tidak terkena aturan ini.
+        expect(SensitiveValue::BankAccount->normalize("123-45{$pemisah}0987-654-321"))->toBe('123450987654321')
+            ->and(SensitiveValue::BankAccount->normalize("1234-567-890{$pemisah}543-21"))->toBe('123456789054321')
+            ->and(SensitiveValue::BankAccount->normalize("123-45{$pemisah}543-21{$pemisah}678-90"))->toBe('123455432167890')
+            ->and(SensitiveValue::Nik->normalize("9971-0545{$pemisah}0590-0005"))->toBe(NIK_NILAI_SENSITIF)
+            ->and(SensitiveValue::BpjsHealth->normalize("000-9912{$pemisah}345-678"))->toBe('0009912345678');
+        expectDitolakNilaiSensitif(SensitiveValue::BpjsEmployment, 'harus tepat 11 angka atau huruf A sampai Z', ["099-123{$pemisah}456-789"]);
+    }
+})->with([
+    'garis miring' => ['/'], 'koma' => [','], 'LF' => ["\n"], 'CRLF' => ["\r\n"], 'CR' => ["\r"], 'baris baru dari Word' => ["\v"], 'U+2028' => ["\u{2028}"],
+]);
+
+it('membedakan tanda yang memisahkan dua rekening dari tanda yang hanya mengelompokkan', function () {
+    expectDitolakNilaiSensitif(SensitiveValue::BankAccount, 'berisi lebih dari satu nomor, isi satu rekening saja', [
+        '1234,567,890 / 0987,654,321', "1234,567,890\n0987,654,321", '1234/567/890, 0987/654/321',
+    ]);
+
+    foreach (['123,456,789,012', '123/456/789/012', "123\n456\n789\n012"] as $ketikan) {
+        expect(SensitiveValue::BankAccount->normalize($ketikan))->toBe('123456789012');
+    }
+});
+
 it('menerima rekening berformat wajar', function (string $ketikan, string $baku) {
     expect(SensitiveValue::BankAccount->normalize($ketikan))->toBe($baku)
         ->and(SensitiveValue::BankAccount->normalizeForSearch($ketikan))->toBe($baku);
