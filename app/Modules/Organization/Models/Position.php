@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Organization\Models;
+
+use App\Modules\Core\Contracts\AuditsSafely;
+use App\Modules\Organization\Policies\PositionPolicy;
+use Database\Factories\PositionFactory;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Attributes\UsePolicy;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use OwenIt\Auditing\Contracts\Auditable;
+
+/** Jabatan, satu daftar untuk semua badan hukum. Hanya ditulis lewat SavePosition. Internal modul Organization. */
+#[UseFactory(PositionFactory::class)]
+#[UsePolicy(PositionPolicy::class)]
+final class Position extends Model implements Auditable
+{
+    /** @use HasFactory<PositionFactory> */
+    use AuditsSafely, HasFactory;
+
+    protected $attributes = ['is_active' => true];
+
+    /** @var list<string> */
+    protected array $auditInclude = ['name', 'is_active'];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
+    }
+}
