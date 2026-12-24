@@ -6,7 +6,7 @@ namespace App\Modules\Core\Modules;
 
 use RuntimeException;
 
-/** File di modul tidak berisi class yang sesuai letaknya. Menghentikan semua perintah artisan. */
+/** File di modul tidak berisi class yang sesuai letak dan tugasnya. Menghentikan semua perintah artisan. */
 final class InvalidModule extends RuntimeException
 {
     public function __construct(
