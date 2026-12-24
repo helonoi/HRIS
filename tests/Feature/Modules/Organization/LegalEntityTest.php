@@ -8,11 +8,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
-it('membuat badan hukum yang aktif, dengan spasi di awal dan akhir nama dibuang', function () {
-    // Spasi ganda di tengah nama tidak diubah.
+it('membuat badan hukum yang aktif, dengan spasi di namanya dirapikan', function () {
     $badan = app(SaveLegalEntity::class)->handle("  Badan  Uji\u{00A0}\n")->fresh();
 
-    expect([$badan->name, $badan->is_active])->toBe(['Badan  Uji', true]);
+    expect([$badan->name, $badan->is_active])->toBe(['Badan Uji', true]);
 });
 
 it('menolak nama badan hukum yang sudah dipakai, saat menambah maupun mengubah', function (string $nama) {
@@ -57,11 +56,23 @@ it('menolak nama badan hukum yang kosong', function (string $nama) {
         ->and(LegalEntity::query()->count())->toBe(0);
 })->with(AlatUjiOrganisasi::NAMA_KOSONG);
 
-it('membuang karakter yang sama persis dengan yang ditolak CHECK di tabel badan hukum', function () {
+it('membatasi nama badan hukum 150 karakter, juga lewat SQL', function () {
+    // Dua byte per karakter, supaya hitungan per byte ketahuan.
+    [$pas, $lebih] = [str_repeat('é', 150), str_repeat('é', 151)];
+    $tulis = fn (string $nama) => AlatUjiOrganisasi::penolak(fn () => DB::table('legal_entities')->insert(LegalEntity::factory()->raw(['name' => $nama])));
+
+    expect(fn () => app(SaveLegalEntity::class)->handle($lebih))->toThrow(NameRejected::class, 'Nama paling panjang 150 karakter.')
+        ->and($tulis($lebih))->toBe('legal_entities_name_check')
+        ->and($tulis($pas))->toBeNull()
+        ->and(app(SaveLegalEntity::class)->handle($pas, LegalEntity::query()->sole())->fresh()->name)->toBe($pas);
+});
+
+it('merapikan karakter yang sama persis dengan yang ditolak CHECK di tabel badan hukum', function () {
     $baris = LegalEntity::factory()->raw();
 
     expect(AlatUjiOrganisasi::bedaDenganCheck('legal_entities', $baris, 'legal_entities_name_check'))->toBe([])
-        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('legal_entities')->insert([...$baris, 'name' => ''])))->toBe('legal_entities_name_check');
+        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('legal_entities')->insert([...$baris, 'name' => ''])))->toBe('legal_entities_name_check')
+        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('legal_entities')->insert([...$baris, 'name' => 'Uji  Satu'])))->toBe('legal_entities_name_check');
 });
 
 it('mencatat nilai lama dan baru setiap kolom badan hukum di riwayat perubahan', function () {
