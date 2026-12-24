@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Modules\Core\Modules\ModuleFinder;
 use Illuminate\Contracts\Console\Kernel as KernelContract;
 use Illuminate\Foundation\Console\Kernel;
+use Illuminate\Foundation\Support\Providers\EventServiceProvider;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\ServiceProvider;
 
 /** Mendaftarkan isi app/Modules/, supaya modul baru tidak perlu mengubah file bersama. */
@@ -15,6 +17,13 @@ final class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singletonIf(ModuleFinder::class, fn (): ModuleFinder => new ModuleFinder(app_path('Modules'), 'App\Modules'));
+
+        // Baru dihitung saat Laravel mencari listener, jadi permintaan web dengan event:cache tidak memindai folder
+        // modul. Tetap dipasang walau cache sudah ada, karena event:cache berikutnya mencari ulang dari daftar ini.
+        EventServiceProvider::setEventDiscoveryPaths(LazyCollection::make(function () {
+            yield app_path('Listeners');
+            yield from $this->app->make(ModuleFinder::class)->listenerPaths();
+        }));
 
         // Kernel konsol tidak dibuat di permintaan web, jadi folder modul tidak dipindai di sana. Pemindaian
         // tidak menunggu boot(), karena env:encrypt dan env:decrypt berjalan tanpa melewatinya.

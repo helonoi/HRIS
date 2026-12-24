@@ -3,6 +3,7 @@
 namespace Tests\Feature\Modules\Organization;
 
 use App\Models\User;
+use App\Modules\Organization\Services\NameCleaner;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -21,6 +22,11 @@ final class AlatUjiOrganisasi
         'spasi di awal dan akhir' => '  Uji Satu ',
         'tab dan baris baru' => "\tUJI SATU\r\n",
         'spasi tak-putus' => "\u{00A0}Uji Satu\u{00A0}",
+        'spasi ganda di tengah' => 'Uji  Satu',
+        'tab di tengah' => "Uji\tSatu",
+        'baris baru di tengah' => "Uji\r\nSatu",
+        'spasi tak-putus di tengah' => "Uji\u{00A0}Satu",
+        'spasi campuran di tengah' => "UJI \u{00A0}\t\n sATU",
     ];
 
     public const array NAMA_KOSONG = [
@@ -41,7 +47,7 @@ final class AlatUjiOrganisasi
     }
 
     /**
-     * Karakter yang dibuang Str::trim() tetapi diterima CHECK di awal atau akhir nama, atau sebaliknya.
+     * Karakter yang diubah NameCleaner tetapi diterima CHECK, atau sebaliknya, beserta letaknya di dalam nama.
      *
      * @param  array<string, mixed>  $baris
      * @return list<string>
@@ -61,10 +67,11 @@ final class AlatUjiOrganisasi
             }
 
             $diperiksa++;
-            $harapan = Str::trim($karakter) === '' ? $constraint : null;
 
-            if ($tulis("{$karakter}Uji") !== $harapan || $tulis("Uji{$karakter}") !== $harapan) {
-                $beda[] = sprintf('U+%04X', $kode);
+            foreach (['awal' => "{$karakter}Uji", 'tengah' => "Uji{$karakter}Satu", 'akhir' => "Uji{$karakter}"] as $letak => $nama) {
+                if ($tulis($nama) !== (NameCleaner::clean($nama) === $nama ? null : $constraint)) {
+                    $beda[] = sprintf('U+%04X di %s', $kode, $letak);
+                }
             }
         }
 

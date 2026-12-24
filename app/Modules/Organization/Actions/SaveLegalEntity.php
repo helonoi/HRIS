@@ -12,7 +12,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 /** Menambah badan hukum, atau mengubahnya bila modelnya diberikan. Internal modul Organization. */
 final readonly class SaveLegalEntity
 {
-    /** @throws NameRejected Nama kosong atau sudah dipakai. */
+    /** @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai. */
     public function handle(string $name, LegalEntity $legalEntity = new LegalEntity): LegalEntity
     {
         $legalEntity->name = NameCleaner::clean($name);

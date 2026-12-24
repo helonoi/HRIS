@@ -28,11 +28,11 @@ beforeEach(function () {
         symlink(base_path($folder), "{$this->salinan}/{$folder}");
     }
     File::copyDirectory(app_path('Modules/Core'), "{$this->salinan}/app/Modules/Core");
-    // Autoload yang sama dengan aplikasi, ditambah letak modul Cuti.
+    // Autoload yang sama dengan aplikasi, ditambah isi app/ milik salinan.
     File::put("{$this->salinan}/vendor/autoload.php", sprintf(
-        "<?php \$loader = require %s; \$loader->addPsr4('App\\\\Modules\\\\Cuti\\\\', %s);",
+        "<?php \$loader = require %s; \$loader->addPsr4('App\\\\', %s);",
         var_export(base_path('vendor/autoload.php'), true),
-        var_export("{$this->salinan}/app/Modules/Cuti", true),
+        var_export("{$this->salinan}/app", true),
     ));
 
     $this->tulisPerintah = fn (string $class) => File::put(
@@ -57,7 +57,7 @@ it('menggagalkan semua perintah artisan bila satu modul salah, tetapi tidak memi
             );
     }
 
-    // Tanpa app/Modules/, pemindaian apa pun lewat ModuleFinder menjadi galat, juga yang tidak memeriksa class.
+    // Tanpa app/Modules/, pemindaian perintah dan jadwal menjadi galat, juga yang tidak memeriksa class.
     File::deleteDirectory("{$this->salinan}/app/Modules");
     $web = jalankanSalinanModul($this->salinan, ['public/index.php'], [
         'APP_RUNNING_IN_CONSOLE' => 'false', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/up', 'HTTP_HOST' => 'localhost',
@@ -88,4 +88,48 @@ it('mendaftarkan perintah dan jadwal tepat satu kali, sebelum dan sesudah optimi
         ->and("{$this->salinan}/bootstrap/cache/routes-v7.php")->toBeFile()
         ->and("{$this->salinan}/bootstrap/cache/events.php")->toBeFile();
     $periksa();
+});
+
+it('menjalankan listener tepat satu kali di permintaan web, dan tidak memindai modul setelah event:cache', function () {
+    foreach (['Listeners', 'Modules/Cuti/Listeners'] as $folder) {
+        File::ensureDirectoryExists("{$this->salinan}/app/{$folder}");
+        File::put("{$this->salinan}/app/{$folder}/CatatPermintaan.php", '<?php namespace App\\'.strtr($folder, '/', '\\').';
+            class CatatPermintaan
+            {
+                public function handle(\Illuminate\Foundation\Http\Events\RequestHandled $event): void
+                {
+                    file_put_contents(storage_path("listener.txt"), self::class."\n", FILE_APPEND);
+                }
+            }');
+    }
+    $catatan = "{$this->salinan}/storage/listener.txt";
+    $web = fn (): ProcessResult => jalankanSalinanModul($this->salinan, ['public/index.php'], [
+        'APP_RUNNING_IN_CONSOLE' => 'false', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/up', 'HTTP_HOST' => 'localhost',
+        'APP_DEBUG' => 'true',
+    ]);
+    $periksa = function () use ($catatan, $web): void {
+        File::delete($catatan);
+
+        expect($web()->output())->toContain('Application up')
+            ->and(File::lines($catatan)->filter()->sort()->values()->all())
+            ->toBe(['App\Listeners\CatatPermintaan', 'App\Modules\Cuti\Listeners\CatatPermintaan']);
+    };
+
+    $periksa();
+    // Kali kedua, aplikasi menyala dengan cache event yang sudah ada.
+    foreach ([1, 2] as $kali) {
+        expect(jalankanSalinanModul($this->salinan, ['artisan', 'event:cache'])->exitCode())->toBe(0);
+        $periksa();
+    }
+
+    // Listener yang salah menggagalkan setiap pemindaian, jadi permintaan yang berhasil berarti tidak memindai.
+    $salah = "{$this->salinan}/app/Modules/Cuti/Listeners/TanpaTipe.php";
+    File::put($salah, '<?php namespace App\Modules\Cuti\Listeners; class TanpaTipe { public function handle($event) {} }');
+    $periksa();
+
+    $hasil = jalankanSalinanModul($this->salinan, ['artisan', 'event:cache']);
+    expect($hasil->exitCode())->toBe(1)
+        ->and($hasil->output().$hasil->errorOutput())->toContain($salah, 'parameter pertama handle() tidak bertipe event')
+        // event:cache menghapus cache lama lebih dulu, jadi sekarang permintaan web memindai lagi.
+        ->and($web()->output())->toContain('Modul salah susun');
 });

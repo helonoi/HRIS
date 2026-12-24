@@ -44,6 +44,11 @@ final class SourceScanner
         return $files;
     }
 
+    public static function relative(string $path): string
+    {
+        return str_replace(dirname(__DIR__, 3).'/', '', $path);
+    }
+
     /** @return array<Node> */
     public static function parse(string $code): array
     {
@@ -66,7 +71,7 @@ final class SourceScanner
 
         foreach ($files as $file) {
             foreach ($check((string) file_get_contents($file), $file) as [$line, $name]) {
-                $violations[] = str_replace(dirname(__DIR__, 3).'/', '', $file).":{$line} {$name}";
+                $violations[] = self::relative($file).":{$line} {$name}";
             }
         }
 
@@ -109,16 +114,20 @@ final class SourceScanner
      * class, static, self, atau object, dan deklarasi ulangnya di class lain. Membaca tidak dihitung.
      *
      * @param  list<string>  $properties  nama tanpa $
+     * @param  array<string, 'true'|'false'>  $safe  literal yang boleh dideklarasikan atau ditulis dengan `=`
      * @return list<array{int, string}>
      */
-    public static function staticPropertyWrites(string $code, array $properties): array
+    public static function staticPropertyWrites(string $code, array $properties, array $safe = []): array
     {
         $found = [];
+        $isSafe = fn (string $name, ?Node\Expr $value) => $value instanceof Node\Expr\ConstFetch
+            && $value->name->toLowerString() === ($safe[$name] ?? null);
 
         foreach ((new NodeFinder)->find(self::parse($code), fn (Node $node) => true) as $node) {
             if ($node instanceof Node\Stmt\Property && $node->isStatic()) {
                 foreach ($node->props as $property) {
-                    if (in_array($property->name->toString(), $properties, true)) {
+                    if (in_array($property->name->toString(), $properties, true)
+                        && ! $isSafe($property->name->toString(), $property->default)) {
                         $found[] = [$property->getStartLine(), '$'.$property->name];
                     }
                 }
@@ -148,7 +157,8 @@ final class SourceScanner
                     }
                 } elseif ($target instanceof Node\Expr\StaticPropertyFetch
                     && $target->name instanceof Node\VarLikeIdentifier
-                    && in_array($target->name->toString(), $properties, true)) {
+                    && in_array($target->name->toString(), $properties, true)
+                    && ! ($node instanceof Node\Expr\Assign && $target === $node->var && $isSafe($target->name->toString(), $node->expr))) {
                     $found[] = [$target->getStartLine(), '$'.$target->name];
                 }
             }
