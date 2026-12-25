@@ -1,9 +1,14 @@
 <?php
 
+use App\Modules\Organization\Actions\DeleteAssignmentReason;
 use App\Modules\Organization\Actions\SaveAssignmentReason;
+use App\Modules\Organization\Actions\SwitchAssignmentReason;
 use App\Modules\Organization\Enums\AssignmentReasonCode;
+use App\Modules\Organization\Exceptions\AssignmentReasonRejected;
 use App\Modules\Organization\Exceptions\NameRejected;
 use App\Modules\Organization\Models\AssignmentReason;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -137,11 +142,70 @@ it('menolak alasan yang dipakai sistem dinonaktifkan lewat SQL', function (strin
         ->and(AssignmentReason::query()->where('code', $kode)->sole()->is_active)->toBeTrue();
 })->with(ALASAN_DIPAKAI_SISTEM);
 
+it('menolak lewat Action alasan bawaan dihapus', function (string $kode) {
+    $alasan = AssignmentReason::query()->where('code', $kode)->sole();
+
+    expect(fn () => app(DeleteAssignmentReason::class)->handle($alasan))->toThrow(AssignmentReasonRejected::class, 'Alasan bawaan tidak bisa dihapus.')
+        ->and(AssignmentReason::query()->count())->toBe(10);
+})->with(array_keys(ALASAN_BAWAAN));
+
+it('menolak lewat Action alasan yang dipakai sistem dinonaktifkan', function (string $kode) {
+    $alasan = AssignmentReason::query()->where('code', $kode)->sole();
+
+    expect(fn () => app(SwitchAssignmentReason::class)->handle($alasan, false))
+        ->toThrow(AssignmentReasonRejected::class, 'Alasan ini dipakai sistem, jadi tidak bisa dinonaktifkan.')
+        ->and($alasan->fresh()->is_active)->toBeTrue();
+})->with(ALASAN_DIPAKAI_SISTEM);
+
+it('menonaktifkan lalu mengaktifkan lagi alasan bawaan lainnya', function (string $kode) {
+    $alasan = AssignmentReason::query()->where('code', $kode)->sole();
+    $ubah = app(SwitchAssignmentReason::class);
+
+    expect($ubah->handle($alasan, false)->fresh()->is_active)->toBeFalse()
+        // Model yang dikirim sudah basi: isinya masih aktif.
+        ->and($ubah->handle($alasan, true)->fresh()->is_active)->toBeTrue();
+})->with(array_values(array_diff(array_keys(ALASAN_BAWAAN), ALASAN_DIPAKAI_SISTEM)));
+
+it('menghapus alasan yang belum pernah dipakai, dan hanya yang itu', function () {
+    [$alasan, $lain] = AssignmentReason::factory()->count(2)->create();
+    app(DeleteAssignmentReason::class)->handle($alasan);
+
+    expect(AssignmentReason::query()->whereNull('code')->pluck('id')->all())->toBe([$lain->id])
+        // Yang sudah dihapus orang lain tidak dihapus dan dicatat dua kali.
+        ->and(fn () => app(DeleteAssignmentReason::class)->handle($alasan))->toThrow(ModelNotFoundException::class);
+});
+
+it('menolak alasan yang sudah pernah dipakai dihapus, tetapi bisa dinonaktifkan', function (string $aturan) {
+    // Meniru foreign key yang nanti dipakai tabel penempatan.
+    Schema::create('uji_penempatan_alasan', function (Blueprint $table) use ($aturan) {
+        $table->foreignId('reason_id')->constrained('assignment_reasons', indexName: 'uji_penempatan_alasan_foreign')->onDelete($aturan);
+    });
+    $alasan = AssignmentReason::factory()->create();
+    DB::table('uji_penempatan_alasan')->insert(['reason_id' => $alasan->id]);
+
+    expect(fn () => app(DeleteAssignmentReason::class)->handle($alasan))
+        ->toThrow(AssignmentReasonRejected::class, 'Alasan ini sudah pernah dipakai, jadi hanya bisa dinonaktifkan.')
+        ->and(AlatUjiOrganisasi::penolak(fn () => DB::table('assignment_reasons')->delete($alasan->id)))->toBe('uji_penempatan_alasan_foreign')
+        ->and(app(SwitchAssignmentReason::class)->handle($alasan, false)->fresh()->is_active)->toBeFalse()
+        ->and(DB::table('uji_penempatan_alasan')->count())->toBe(1);
+})->with(['restrict', 'no action']);
+
+it('mengunci baris alasan sebelum mengubah atau menghapusnya', function (Closure $ubah) {
+    $alasan = AssignmentReason::factory()->create();
+    DB::enableQueryLog();
+    $ubah($alasan);
+
+    expect(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_ends_with($sql, 'for update')))->toHaveCount(1);
+})->with([
+    'menonaktifkan' => [fn (AssignmentReason $a) => app(SwitchAssignmentReason::class)->handle($a, false)],
+    'menghapus' => [fn (AssignmentReason $a) => app(DeleteAssignmentReason::class)->handle($a)],
+]);
+
 it('mencatat setiap perubahan alasan di riwayat perubahan', function () {
     $alasan = app(SaveAssignmentReason::class)->handle('Alasan Lama');
     app(SaveAssignmentReason::class)->handle('Alasan Baru', $alasan);
-    $alasan->forceFill(['is_active' => false])->save();
-    $alasan->delete();
+    app(SwitchAssignmentReason::class)->handle($alasan, false);
+    app(DeleteAssignmentReason::class)->handle($alasan);
 
     expect(AlatUjiOrganisasi::riwayat($alasan))->toEqual([
         ['created', [], ['name' => 'Alasan Lama', 'is_active' => true]],
