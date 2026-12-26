@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /**
  * Namanya sengaja jelas fiktif, supaya tidak terbaca sebagai jabatan asli.
  *
+ * Jabatannya belum punya golongan. Database baru menolaknya saat commit, jadi tidak terasa di dalam transaksi
+ * tes. Bila golongannya dibutuhkan, pakai PositionGrade::factory(), yang ikut membuat jabatannya.
+ *
  * @extends Factory<Position>
  */
 class PositionFactory extends Factory

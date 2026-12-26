@@ -1,25 +1,32 @@
 <?php
 
+use App\Modules\Organization\Actions\CreatePosition;
 use App\Modules\Organization\Actions\SavePosition;
 use App\Modules\Organization\Exceptions\NameRejected;
+use App\Modules\Organization\Models\JobGrade;
 use App\Modules\Organization\Models\Position;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
+function buatJabatanUji(string $nama): Position
+{
+    return app(CreatePosition::class)->handle($nama, JobGrade::factory()->create(), new DateTimeImmutable('2027-01-01'));
+}
+
 it('membuat jabatan yang aktif, dengan spasi di namanya dirapikan', function () {
-    $jabatan = app(SavePosition::class)->handle("  Jabatan  Uji\u{00A0}\n")->fresh();
+    $jabatan = buatJabatanUji("  Jabatan  Uji\u{00A0}\n")->fresh();
 
     expect([$jabatan->name, $jabatan->is_active])->toBe(['Jabatan Uji', true]);
 });
 
 it('menolak nama jabatan yang sudah dipakai, saat menambah maupun mengubah', function (string $nama) {
     $simpan = app(SavePosition::class);
-    $simpan->handle('Uji Satu');
-    $lain = $simpan->handle('Uji Dua');
+    buatJabatanUji('Uji Satu');
+    $lain = buatJabatanUji('Uji Dua');
 
-    expect(fn () => $simpan->handle($nama))->toThrow(NameRejected::class, 'Nama jabatan ini sudah dipakai.')
+    expect(fn () => buatJabatanUji($nama))->toThrow(NameRejected::class, 'Nama jabatan ini sudah dipakai.')
         ->and(fn () => $simpan->handle($nama, $lain))->toThrow(NameRejected::class, 'Nama jabatan ini sudah dipakai.')
         ->and(Position::query()->orderBy('id')->pluck('name')->all())->toBe(['Uji Satu', 'Uji Dua']);
 })->with(AlatUjiOrganisasi::NAMA_KEMBAR);
@@ -35,7 +42,7 @@ it('menolak nama jabatan yang baru dipakai orang lain tepat sebelum disimpan', f
     // Meniru dua orang yang menyimpan bersamaan: baris kembarnya belum ada saat Action mulai berjalan.
     Position::creating(fn () => DB::table('positions')->insert(['name' => 'UJI SATU', 'is_active' => true]));
 
-    expect(fn () => app(SavePosition::class)->handle('Uji Satu'))->toThrow(NameRejected::class, 'sudah dipakai');
+    expect(fn () => buatJabatanUji('Uji Satu'))->toThrow(NameRejected::class, 'sudah dipakai');
 });
 
 it('mengizinkan mengganti huruf besar dan kecil pada nama jabatan sendiri', function () {
@@ -52,7 +59,7 @@ it('tidak menyebut pelanggaran unik lain sebagai nama jabatan ganda', function (
 });
 
 it('menolak nama jabatan yang kosong', function (string $nama) {
-    expect(fn () => app(SavePosition::class)->handle($nama))->toThrow(NameRejected::class, 'Nama tidak boleh kosong.')
+    expect(fn () => buatJabatanUji($nama))->toThrow(NameRejected::class, 'Nama tidak boleh kosong.')
         ->and(Position::query()->count())->toBe(0);
 })->with(AlatUjiOrganisasi::NAMA_KOSONG);
 
@@ -61,7 +68,7 @@ it('membatasi nama jabatan 150 karakter, juga lewat SQL', function () {
     [$pas, $lebih] = [str_repeat('é', 150), str_repeat('é', 151)];
     $tulis = fn (string $nama) => AlatUjiOrganisasi::penolak(fn () => DB::table('positions')->insert(Position::factory()->raw(['name' => $nama])));
 
-    expect(fn () => app(SavePosition::class)->handle($lebih))->toThrow(NameRejected::class, 'Nama paling panjang 150 karakter.')
+    expect(fn () => buatJabatanUji($lebih))->toThrow(NameRejected::class, 'Nama paling panjang 150 karakter.')
         ->and($tulis($lebih))->toBe('positions_name_check')
         ->and($tulis($pas))->toBeNull()
         ->and(app(SavePosition::class)->handle($pas, Position::query()->sole())->fresh()->name)->toBe($pas);
@@ -76,7 +83,7 @@ it('merapikan karakter yang sama persis dengan yang ditolak CHECK di tabel jabat
 });
 
 it('mencatat nilai lama dan baru setiap kolom jabatan di riwayat perubahan', function () {
-    $jabatan = app(SavePosition::class)->handle('Jabatan Lama');
+    $jabatan = buatJabatanUji('Jabatan Lama');
     app(SavePosition::class)->handle('Jabatan Baru', $jabatan);
     $jabatan->forceFill(['is_active' => false])->save();
 

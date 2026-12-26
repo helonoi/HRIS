@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Organization\Actions\CreatePosition;
 use App\Modules\Organization\Actions\SetPositionGrade;
 use App\Modules\Organization\Exceptions\GradeRejected;
 use App\Modules\Organization\Models\JobGrade;
@@ -10,14 +11,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
-/** SQLSTATE yang menolak perintah ini, atau null. */
+/** SQLSTATE yang menolak perintah ini, atau null. Pemeriksaan yang biasanya menunggu commit ikut dijalankan. */
 function sqlstateGolongan(Closure $perintah): ?string
 {
     try {
-        DB::transaction(fn () => $perintah());
+        DB::transaction(function () use ($perintah) {
+            $perintah();
+            DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+        });
     } catch (QueryException $galat) {
         return (string) $galat->getCode();
     }
+
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
 
     return null;
 }
@@ -30,6 +36,44 @@ it('menyimpan tanggal yang tertulis di zona mana pun, dan mencatatnya di riwayat
     expect(array_intersect_key((array) DB::table('position_grades')->sole(), [...$isi, 'voided_at' => null]))->toBe([...$isi, 'voided_at' => null])
         ->and(AlatUjiOrganisasi::riwayat($riwayat))->toEqual([['created', [], $isi]]);
 })->with(['UTC', 'Asia/Jayapura', 'America/New_York']);
+
+it('membuat jabatan bersama golongan pertamanya', function () {
+    $golongan = JobGrade::factory()->create();
+    $jabatan = app(CreatePosition::class)->handle('Jabatan Uji', $golongan, new DateTimeImmutable('2027-01-01'));
+
+    $riwayat = PositionGrade::query()->sole();
+
+    expect([$riwayat->position_id, $riwayat->job_grade_id])->toBe([$jabatan->id, $golongan->id])
+        ->and(sqlstateGolongan(fn () => null))->toBeNull();
+});
+
+it('tidak meninggalkan jabatan bila golongan pertamanya gagal disimpan', function () {
+    expect(fn () => app(CreatePosition::class)->handle('Jabatan Uji', JobGrade::factory()->create(), new DateTimeImmutable('2027-01-01 00:00:01')))
+        ->toThrow(InvalidArgumentException::class, 'Tanggal berlaku tidak boleh membawa jam: 2027-01-01 00:00:01')
+        ->and(Position::query()->count())->toBe(0);
+});
+
+it('menolak jabatan tanpa golongan di database, juga saat golongannya dibatalkan atau dihapus', function () {
+    [$golongan, $lain] = PositionGrade::factory()->count(2)->create();
+    $riwayat = DB::table('position_grades')->where('id', $golongan->id);
+
+    expect(sqlstateGolongan(fn () => DB::table('positions')->insert(['name' => 'Uji Satu', 'is_active' => true])))->toBe('23514')
+        ->and(sqlstateGolongan(fn () => $riwayat->clone()->update(['voided_at' => now()])))->toBe('23514')
+        ->and(sqlstateGolongan(fn () => $riwayat->clone()->delete()))->toBe('23514')
+        ->and(DB::table('position_grades')->whereNull('voided_at')->pluck('id')->all())->toEqualCanonicalizing([$golongan->id, $lain->id]);
+});
+
+it('menolak satu baris riwayat dihapus, tetapi menerima seluruhnya dihapus bersama jabatannya', function () {
+    $jabatan = PositionGrade::factory()->create()->position;
+    $lama = PositionGrade::factory()->for($jabatan)->create(['effective_from' => '2026-01-01', 'voided_at' => now()]);
+
+    expect(sqlstateGolongan(fn () => DB::table('position_grades')->delete($lama->id)))->toBe('23514')
+        ->and(sqlstateGolongan(function () use ($jabatan) {
+            DB::table('position_grades')->where('position_id', $jabatan->id)->delete();
+            DB::table('positions')->delete($jabatan->id);
+        }))->toBeNull()
+        ->and(Position::query()->count())->toBe(0);
+});
 
 it('menolak setiap perubahan pada riwayat golongan selain membatalkannya satu kali', function () {
     $riwayat = PositionGrade::factory()->create();
@@ -96,4 +140,15 @@ it('membuat lagi tabel riwayat golongan setelah migrasinya turun', function () {
 
     $migrasi->up();
     expect($isi())->toBe([true, true]);
+});
+
+it('melepas syarat golongan saat migrasinya turun, dan memasangnya lagi saat naik', function () {
+    $migrasi = require database_path('migrations/2026_12_24_000202_require_grade_for_positions.php');
+    $tanpaGolongan = fn (string $nama) => sqlstateGolongan(fn () => DB::table('positions')->insert(['name' => $nama, 'is_active' => true]));
+
+    $migrasi->down();
+    expect($tanpaGolongan('Uji Satu'))->toBeNull();
+
+    $migrasi->up();
+    expect($tanpaGolongan('Uji Dua'))->toBe('23514');
 });
