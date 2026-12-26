@@ -199,6 +199,97 @@ dibungkus ulang hanya kunci itu. Isi berkas tidak dienkripsi ulang, dan aplikasi
   berkas dari backup tidak bisa dibuka.
 - Mengganti kunci tidak melindungi berkas yang salinannya sudah terlanjur diambil orang.
 
+## Mengganti kunci data pribadi di server
+
+NIK, nomor BPJS, dan nomor pribadi lain dienkripsi dengan `PII_KEY`. Pencariannya memakai index yang
+dihitung dengan `PII_INDEX_KEY`. Ganti satu kunci setiap kali, dan mulai dari keadaan yang bersih:
+
+```bash
+php artisan data-pribadi:periksa
+```
+
+Perintah itu hanya membaca. Kode keluar bukan 0 berarti ada nilai yang tidak terbuka, salah format, atau
+index-nya tidak cocok. Selesaikan dulu sebelum mengganti kunci.
+
+### Mengganti `PII_KEY`
+
+Aplikasi tetap bisa dipakai.
+
+1. Buat kunci baru:
+
+   ```bash
+   php artisan key:generate --show
+   ```
+
+2. Di `.env` server, pindahkan isi `PII_KEY` ke urutan pertama `PII_PREVIOUS_KEYS` (dipisah koma, tanpa
+   spasi), lalu isi `PII_KEY` dengan kunci baru.
+3. Buat ulang cache config, lalu segera mulai ulang PHP-FPM dan worker. Proses yang masih memakai
+   config lama tidak bisa membuka nilai yang memakai kunci baru.
+
+   ```bash
+   php artisan config:cache
+   ```
+
+   ```bash
+   php artisan queue:restart
+   ```
+
+4. Setelah semua proses dimulai ulang, enkripsi ulang nilainya:
+
+   ```bash
+   php artisan data-pribadi:enkripsi-ulang
+   ```
+
+5. Jalankan perintah itu lagi sampai yang dienkripsi ulang dan yang gagal sama-sama 0.
+6. Keluarkan kunci lama dari `PII_PREVIOUS_KEYS`, ulangi langkah 3, lalu jalankan
+   `php artisan data-pribadi:periksa`. Bila ada yang tidak terbuka, pasang kembali kunci lamanya.
+
+### Mengganti `PII_INDEX_KEY`
+
+Aplikasi harus berhenti dulu. Selama ada dua kunci index, sebagian data tidak ditemukan dan nomor
+ganda tidak tertolak.
+
+1. Buat kunci baru:
+
+   ```bash
+   php artisan key:generate --show
+   ```
+
+2. Masuk ke mode pemeliharaan. Hentikan juga worker yang berjalan dengan `--force`, karena mode ini
+   tidak menghentikannya.
+
+   ```bash
+   php artisan down
+   ```
+
+3. Simpan `PII_INDEX_KEY` yang lama di tempat aman, lalu ganti isinya di `.env` server. Tidak ada
+   daftar kunci index lama.
+4. Buat ulang cache config, lalu mulai ulang PHP-FPM dan worker seperti di atas.
+5. Hitung ulang semua index, lalu periksa hasilnya:
+
+   ```bash
+   php artisan data-pribadi:hitung-ulang-index
+   ```
+
+   ```bash
+   php artisan data-pribadi:periksa
+   ```
+
+6. Bila keduanya berhasil, buka kembali aplikasinya:
+
+   ```bash
+   php artisan up
+   ```
+
+- Enkripsi ulang aman dihentikan dan dijalankan lagi. Hitung ulang index yang terputus atau gagal tidak
+  mengubah satu index pun. Bila gagal, pasang kembali kunci index yang lama dan ulangi langkah 4 sebelum
+  membuka aplikasi.
+- Baris yang gagal disebut dengan nama tabel, kolom, dan id-nya. "Ditolak database" bisa berarti datanya
+  belum lengkap, misalnya karyawan lama tanpa kewarganegaraan. Lengkapi lewat aplikasi, lalu ulangi.
+- Simpan kunci lama di tempat terpisah selama masih ada backup yang memakainya. Tanpa kunci itu, nomor
+  di backup tidak bisa dibuka atau dicari.
+- Mengganti kunci tidak melindungi data yang salinannya sudah terlanjur diambil orang.
+
 ## Pemeriksaan sebelum pull request
 
 ```bash
