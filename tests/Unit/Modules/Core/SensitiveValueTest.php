@@ -60,10 +60,12 @@ dataset('contoh nilai sensitif', [
     'rekening' => [SensitiveValue::BankAccount, '0099123456'],
     'BPJS Kesehatan' => [SensitiveValue::BpjsHealth, '0009912345678'],
     'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, '099J1234567'],
+    'paspor' => [SensitiveValue::Passport, 'UJI991234'],
+    'izin tinggal' => [SensitiveValue::ResidencePermit, '99UJI2345678'],
 ]);
 
 it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (SensitiveValue $jenis, int $min, int $maks, string $pesan) {
-    $angka = fn (int $panjang) => substr('00991234567899123456789', 0, $panjang);
+    $angka = fn (int $panjang) => substr('0099123456789912345678991234567', 0, $panjang);
 
     foreach ([$min, $maks] as $pas) {
         expect($jenis->normalize($angka($pas)))->toBe($angka($pas));
@@ -78,6 +80,8 @@ it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (
     'rekening' => [SensitiveValue::BankAccount, 6, 20, 'Nomor rekening ditolak: harus 6 sampai 20 angka.'],
     'BPJS Kesehatan' => [SensitiveValue::BpjsHealth, 13, 13, 'Nomor BPJS Kesehatan ditolak: harus tepat 13 angka.'],
     'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, 11, 11, 'Nomor BPJS Ketenagakerjaan ditolak: harus tepat 11 angka atau huruf A sampai Z.'],
+    'paspor' => [SensitiveValue::Passport, 5, 20, 'Nomor paspor ditolak: harus 5 sampai 20 angka atau huruf A sampai Z.'],
+    'izin tinggal' => [SensitiveValue::ResidencePermit, 5, 30, 'Nomor izin tinggal ditolak: harus 5 sampai 30 angka atau huruf A sampai Z.'],
 ]);
 
 it('menghasilkan nilai yang sama saat menyimpan dan mencari, apa pun pemisahnya', function (SensitiveValue $jenis, string $baku) {
@@ -100,10 +104,14 @@ it('menghasilkan nilai yang sama saat menyimpan dan mencari, apa pun pemisahnya'
         ->and($jenis->normalize($baku))->toBe($baku);
 })->with('contoh nilai sensitif');
 
-it('menyamakan huruf hanya di BPJS Ketenagakerjaan', function () {
+it('menyamakan huruf di jenis yang boleh memuat huruf', function () {
     expect(SensitiveValue::BpjsEmployment->normalize('99jk-000001z'))->toBe('99JK000001Z')
         ->and(SensitiveValue::BpjsEmployment->normalize('99JK000001Z'))->toBe('99JK000001Z')
-        ->and(SensitiveValue::BpjsEmployment->normalizeForSearch('99Jk000001z'))->toBe('99JK000001Z');
+        ->and(SensitiveValue::BpjsEmployment->normalizeForSearch('99Jk000001z'))->toBe('99JK000001Z')
+        ->and(SensitiveValue::Passport->normalize('uji-99 12z'))->toBe('UJI9912Z')
+        ->and(SensitiveValue::Passport->normalizeForSearch('Uji9912z'))->toBe('UJI9912Z')
+        ->and(SensitiveValue::ResidencePermit->normalize('99uji/001-w'))->toBe('99UJI001W')
+        ->and(SensitiveValue::ResidencePermit->normalizeForSearch('99Uji001w'))->toBe('99UJI001W');
 });
 
 it('menganggap null, teks kosong, dan pemisah saja sebagai kosong', function (SensitiveValue $jenis) {
@@ -207,6 +215,22 @@ it('membedakan tanda yang memisahkan dua rekening dari tanda yang hanya mengelom
     }
 });
 
+it('menolak dua nomor paspor atau izin tinggal dalam satu isian', function (SensitiveValue $jenis) {
+    expectDitolakNilaiSensitif($jenis, 'berisi lebih dari satu nomor, isi satu nomor saja', ['X0099123 / X0099456', "X0099123\nX0099456", '009912, 009934']);
+
+    // Tepat di bawah batasnya.
+    expect($jenis->normalize('X009912/3'))->toBe('X0099123')
+        ->and($jenis->normalize('X00991/X009934'))->toBe('X00991X009934');
+})->with([SensitiveValue::Passport, SensitiveValue::ResidencePermit]);
+
+it('menolak paspor dan izin tinggal yang bukan nomor atau disamarkan', function (SensitiveValue $jenis) {
+    expectDitolakNilaiSensitif($jenis, 'tidak memuat angka', ['BELUM ADA', 'belum-ada', 'XXXXX']);
+    expectDitolakNilaiSensitif($jenis, 'berupa notasi ilmiah dari Excel, isi ulang sebagai teks', ['1.2345678E10', '1,23e-11']);
+    expectDitolakNilaiSensitif($jenis, 'disamarkan dengan huruf X, isi nomor lengkapnya', ['UJI99XXX1', '99-x-x-x-12']);
+
+    expect($jenis->normalize('99XX12E10'))->toBe('99XX12E10');
+})->with([SensitiveValue::Passport, SensitiveValue::ResidencePermit]);
+
 it('menerima rekening berformat wajar', function (string $ketikan, string $baku) {
     expect(SensitiveValue::BankAccount->normalize($ketikan))->toBe($baku)
         ->and(SensitiveValue::BankAccount->normalizeForSearch($ketikan))->toBe($baku);
@@ -240,6 +264,8 @@ it('menolak karakter lain, bukan membersihkannya diam-diam', function (Sensitive
         [SensitiveValue::BankAccount, '0099123456'],
         [SensitiveValue::BpjsHealth, '0009912345678'],
         [SensitiveValue::BpjsEmployment, '09912345678'],
+        [SensitiveValue::Passport, 'UJI991234'],
+        [SensitiveValue::ResidencePermit, '99UJI2345678'],
     ];
 
     foreach ($contoh as [$jenis, $baku]) {
@@ -252,7 +278,7 @@ it('menolak karakter lain, bukan membersihkannya diam-diam', function (Sensitive
             yield "{$jenis->name} ditambah {$asing}" => [$jenis, $baku.$asing];
         }
 
-        foreach ($jenis === SensitiveValue::BpjsEmployment ? [] : ['O', 'o', 'A', 'z'] as $huruf) {
+        foreach (in_array($jenis, [SensitiveValue::Nik, SensitiveValue::BankAccount, SensitiveValue::BpjsHealth], true) ? ['O', 'o', 'A', 'z'] : [] as $huruf) {
             yield "{$jenis->name} huruf {$huruf}" => [$jenis, substr_replace($baku, $huruf, 5, 1)];
         }
     }
@@ -303,4 +329,6 @@ it('tidak mengubah nama jenis yang dipakai blind index', function (string $nama,
     ['bank_account', SensitiveValue::BankAccount],
     ['bpjs_health', SensitiveValue::BpjsHealth],
     ['bpjs_employment', SensitiveValue::BpjsEmployment],
+    ['passport', SensitiveValue::Passport],
+    ['residence_permit', SensitiveValue::ResidencePermit],
 ]);
