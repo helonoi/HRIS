@@ -52,6 +52,35 @@ final readonly class FileKeys
         return $fileKey;
     }
 
+    /**
+     * @return ?string Kunci yang sama, dibungkus dengan FILES_KEY yang sekarang, atau null bila sudah begitu.
+     *
+     * @throws FileCipherFailed
+     */
+    public function rewrap(#[SensitiveParameter] string $wrappedKey): ?string
+    {
+        $fileKey = $this->unwrap($wrappedKey);
+        $current = new Encrypter($this->encrypter()->getKey(), self::CIPHER);
+
+        try {
+            $current->decryptString($wrappedKey);
+
+            return null;
+        } catch (DecryptException) {
+            return $current->encryptString($fileKey);
+        }
+    }
+
+    /**
+     * Memeriksa FILES_KEY dan FILES_PREVIOUS_KEYS tanpa memakainya.
+     *
+     * @throws FileCipherFailed
+     */
+    public function check(): void
+    {
+        $this->encrypter();
+    }
+
     private function encrypter(): Encrypter
     {
         $keys = ['FILES_KEY' => $this->parse('FILES_KEY', $this->read('key'))];

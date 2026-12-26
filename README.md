@@ -158,6 +158,47 @@ Pastikan IP itu yang tercatat, bukan IP proxy:
 php artisan tinker --execute='echo DB::table("access_logs")->latest("id")->value("ip_address");'
 ```
 
+## Mengganti kunci berkas di server
+
+Setiap berkas punya kunci sendiri, yang dibungkus dengan `FILES_KEY`. Bila `FILES_KEY` diganti, yang
+dibungkus ulang hanya kunci itu. Isi berkas tidak dienkripsi ulang, dan aplikasi tetap bisa dipakai.
+
+1. Buat kunci baru:
+
+   ```bash
+   php artisan key:generate --show
+   ```
+
+2. Di `.env` server, pindahkan isi `FILES_KEY` ke urutan pertama `FILES_PREVIOUS_KEYS` (dipisah koma,
+   tanpa spasi), lalu isi `FILES_KEY` dengan kunci baru.
+3. Buat ulang cache config, lalu segera mulai ulang PHP-FPM dan worker. Proses yang masih memakai
+   config lama tidak bisa membuka berkas yang memakai kunci baru.
+
+   ```bash
+   php artisan config:cache
+   ```
+
+   ```bash
+   php artisan queue:restart
+   ```
+
+4. Setelah semua proses dimulai ulang, bungkus ulang kuncinya:
+
+   ```bash
+   php artisan berkas:bungkus-ulang-kunci
+   ```
+
+5. Jalankan perintah itu lagi sampai yang dibungkus ulang dan yang gagal sama-sama 0. Putaran
+   berikutnya menemukan berkas yang disimpan proses lama di tengah penggantian.
+6. Keluarkan kunci lama dari `FILES_PREVIOUS_KEYS`, ulangi langkah 3, lalu jalankan perintahnya sekali
+   lagi. Bila ada yang gagal, pasang kembali kunci lamanya.
+
+- Perintahnya aman dihentikan dan dijalankan lagi.
+- Kode keluar bukan 0 berarti kunci lama belum boleh dicabut. Berkas yang gagal disebut dengan id-nya.
+- Simpan kunci lama di tempat terpisah selama masih ada backup yang memakainya. Tanpa kunci itu,
+  berkas dari backup tidak bisa dibuka.
+- Mengganti kunci tidak melindungi berkas yang salinannya sudah terlanjur diambil orang.
+
 ## Pemeriksaan sebelum pull request
 
 ```bash
