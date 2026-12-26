@@ -21,6 +21,9 @@ use OwenIt\Auditing\Contracts\Auditable;
 /**
  * Karyawan. Model jangkar: modul lain boleh membacanya, tetapi hanya modul Organization yang
  * menulisnya, lewat SaveEmployee. Nomor identitasnya terenkripsi, jadi dicari dengan whereEncrypted().
+ *
+ * `residence_permit_expires_on` sengaja tanpa cast: isinya teks `2027-01-31`, tanpa jam dan zona waktu.
+ * `nationality` hanya kosong di karyawan yang tercatat sebelum kolomnya ada dan belum diubah sejak itu.
  */
 #[UseFactory(EmployeeFactory::class)]
 #[UsePolicy(EmployeePolicy::class)]
@@ -29,9 +32,14 @@ final class Employee extends Model implements Auditable
     /** @use HasFactory<EmployeeFactory> */
     use AuditsSafely, HasEncryptedColumns, HasFactory;
 
-    protected $hidden = ['nik', 'bpjs_health_number', 'bpjs_employment_number'];
+    protected $hidden = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number'];
 
-    /** @var list<string> Tanpa nama: isi `audits` tidak bisa dihapus, jadi permintaan hapus tidak akan bisa dipenuhi. */
+    /**
+     * Tanpa nama, kewarganegaraan, dan masa izin tinggal: isi `audits` tidak bisa dihapus, jadi permintaan
+     * hapus tidak akan bisa dipenuhi.
+     *
+     * @var list<string>
+     */
     protected array $auditInclude = ['employee_number', 'user_id'];
 
     /** @return array<string, string> */
@@ -41,6 +49,8 @@ final class Employee extends Model implements Auditable
             'nik' => EncryptedColumn::of(SensitiveValue::Nik),
             'bpjs_health_number' => EncryptedColumn::of(SensitiveValue::BpjsHealth),
             'bpjs_employment_number' => EncryptedColumn::of(SensitiveValue::BpjsEmployment),
+            'passport_number' => EncryptedColumn::of(SensitiveValue::Passport),
+            'residence_permit_number' => EncryptedColumn::of(SensitiveValue::ResidencePermit),
         ];
     }
 
