@@ -132,7 +132,8 @@ it('menolak alasan bawaan diganti nama dan kodenya, atau dihapus lewat SQL', fun
 })->with(array_keys(ALASAN_BAWAAN));
 
 it('menolak tabel alasan dikosongkan sekaligus', function () {
-    expect(AlatUjiOrganisasi::penolak(fn () => DB::statement('TRUNCATE assignment_reasons')))->toContain('SQLSTATE[23001]')
+    // CASCADE, karena tanpa itu PostgreSQL sudah menolak tabel yang dirujuk tabel lain sebelum triggernya berjalan.
+    expect(AlatUjiOrganisasi::penolak(fn () => DB::statement('TRUNCATE assignment_reasons CASCADE')))->toContain('SQLSTATE[23001]')
         ->and(AssignmentReason::query()->count())->toBe(10);
 });
 
