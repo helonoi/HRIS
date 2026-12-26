@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use OwenIt\Auditing\Contracts\Auditable;
 
-/** Golongan, dengan urutan: `rank` yang lebih besar berarti lebih tinggi. Hanya ditulis lewat SaveJobGrade. Internal modul Organization. */
+/** Golongan, dengan urutan: `rank` yang lebih besar berarti lebih tinggi. Hanya ditulis lewat SaveJobGrade dan SwitchMasterData. Internal modul Organization. */
 #[UseFactory(JobGradeFactory::class)]
 #[UsePolicy(JobGradePolicy::class)]
 final class JobGrade extends Model implements Auditable

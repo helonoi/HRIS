@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use OwenIt\Auditing\Contracts\Auditable;
 
-/** Departemen, satu daftar untuk semua badan hukum. Hanya ditulis lewat SaveDepartment. Internal modul Organization. */
+/** Departemen, satu daftar untuk semua badan hukum. Hanya ditulis lewat SaveDepartment dan SwitchMasterData. Internal modul Organization. */
 #[UseFactory(DepartmentFactory::class)]
 #[UsePolicy(DepartmentPolicy::class)]
 final class Department extends Model implements Auditable
