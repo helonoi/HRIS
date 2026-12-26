@@ -3,6 +3,7 @@
 namespace Tests\Feature\Modules\Organization;
 
 use App\Models\User;
+use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Services\NameCleaner;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +33,23 @@ final class AlatUjiOrganisasi
     public const array NAMA_KOSONG = [
         'kosong' => '', 'spasi' => '   ', 'tab dan baris baru' => "\t\r\n", 'spasi tak-putus' => "\u{00A0}", 'tanpa lebar' => "\u{200B}",
     ];
+
+    /** @return array<string, string> Identitas WNI yang lengkap untuk SaveEmployee, dengan NIK fiktif berawalan 99. */
+    public static function wni(): array
+    {
+        return ['nationality' => 'ID', 'nik' => fake()->unique()->numerify('99##############')];
+    }
+
+    /**
+     * Baris karyawan yang lengkap untuk ditulis lewat SQL. Nomornya sudah terenkripsi, tidak seperti di raw().
+     *
+     * @param  array<string, mixed>  $isi
+     * @return array<string, mixed>
+     */
+    public static function barisKaryawan(array $isi = []): array
+    {
+        return Employee::factory()->make($isi)->getAttributes();
+    }
 
     /** Nama constraint yang menolak perintah SQL ini, atau null bila diterima. */
     public static function penolak(Closure $perintah): ?string

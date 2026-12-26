@@ -10,6 +10,7 @@ use App\Modules\Organization\Exceptions\EmployeeRejected;
 use App\Modules\Organization\Exceptions\NameRejected;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Services\NameCleaner;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use LogicException;
 use SensitiveParameter;
@@ -17,22 +18,41 @@ use SensitiveParameter;
 /** Menambah karyawan, atau mengubahnya bila modelnya diberikan. Internal modul Organization. */
 final readonly class SaveEmployee
 {
-    private const array NUMBERS = ['nik', 'bpjs_health_number', 'bpjs_employment_number'];
+    private const array NUMBERS = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number'];
+
+    /** Data polos yang ikut menentukan nomor mana yang wajib, beserta pesan bila salah format. */
+    private const array DETAILS = [
+        'nationality' => 'Kewarganegaraan harus kode negara dua huruf besar, misalnya ID.',
+        'residence_permit_expires_on' => 'Tanggal berakhir izin tinggal harus ditulis seperti 2027-01-31.',
+    ];
+
+    /** Kelengkapan diperiksa CHECK di database, supaya aturannya hanya ada di satu tempat. */
+    private const array INCOMPLETE = [
+        'employees_nationality_required_check' => 'Kewarganegaraan wajib diisi.',
+        'employees_citizen_nik_check' => 'NIK wajib diisi untuk WNI.',
+        'employees_foreigner_documents_check' => 'Nomor paspor, nomor izin tinggal, dan tanggal berakhirnya wajib diisi untuk WNA.',
+    ];
 
     /**
-     * Nomor identitas yang tidak disebut di $numbers tidak berubah. Null atau teks kosong mengosongkannya.
+     * Data identitas yang tidak disebut di $numbers tidak berubah. Null atau teks kosong mengosongkannya, lalu
+     * kelengkapannya diperiksa. Nomor lama tidak ikut terhapus saat kewarganegaraannya berubah.
      *
      * @param  User|null  $user  null melepas akun login. Sengaja wajib ditulis, supaya akun tidak terlepas karena lupa.
-     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string}  $numbers
+     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers
      *
      * @throws NameRejected Nomor induk atau nama ditolak NameCleaner.
-     * @throws EmployeeRejected Salah satu nomor atau akun login sudah dipakai karyawan lain, nomor identitasnya salah format, atau nomor induknya tampak seperti NIK.
+     * @throws EmployeeRejected Salah satu nomor atau akun login sudah dipakai karyawan lain, data identitasnya salah format atau belum lengkap, atau nomor induknya tampak seperti NIK.
      */
     public function handle(#[SensitiveParameter] string $employeeNumber, #[SensitiveParameter] string $name, ?User $user, Employee $employee = new Employee, #[SensitiveParameter] array $numbers = []): Employee
     {
         // Kolom yang tidak ada baru ditolak database setelah nomor polosnya terkirim ke sana.
-        if (array_diff_key($numbers, array_flip(self::NUMBERS)) !== []) {
-            throw new LogicException('Nomor identitas yang bisa disimpan hanya '.implode(', ', self::NUMBERS).'.');
+        if (array_diff_key($numbers, array_flip(self::NUMBERS), self::DETAILS) !== []) {
+            throw new LogicException('Data identitas yang bisa disimpan hanya '.implode(', ', [...self::NUMBERS, ...array_keys(self::DETAILS)]).'.');
+        }
+
+        // Diperiksa sebelum dikirim, karena nomor yang salah kolom akan terkirim polos ke database.
+        foreach (array_intersect_key($numbers, self::DETAILS) as $column => $value) {
+            $numbers[$column] = self::detail($column, $value);
         }
 
         $employeeNumber = NameCleaner::clean($employeeNumber, 'Nomor induk');
@@ -64,10 +84,33 @@ final readonly class SaveEmployee
                 'employees_nik_index_unique' => new EmployeeRejected('NIK ini sudah dipakai.'),
                 'employees_bpjs_health_number_index_unique' => new EmployeeRejected('Nomor BPJS Kesehatan ini sudah dipakai.'),
                 'employees_bpjs_employment_number_index_unique' => new EmployeeRejected('Nomor BPJS Ketenagakerjaan ini sudah dipakai.'),
+                'employees_passport_number_index_unique' => new EmployeeRejected('Nomor paspor ini sudah dipakai.'),
                 default => $exception,
             };
+        } catch (QueryException $exception) {
+            // 23514 adalah pelanggaran CHECK. Laravel tidak menyediakan nama constraint-nya seperti untuk index unik.
+            preg_match('/constraint "(\w+)"/', $exception->getCode() === '23514' ? $exception->getMessage() : '', $match);
+            $message = self::INCOMPLETE[$match[1] ?? ''] ?? null;
+
+            throw $message === null ? $exception : new EmployeeRejected($message);
         }
 
         return $employee;
+    }
+
+    /** @throws EmployeeRejected */
+    private static function detail(string $column, #[SensitiveParameter] mixed $value): ?string
+    {
+        $text = is_string($value) ? trim($value) : $value;
+
+        if ($text === null || $text === '') {
+            return null;
+        }
+
+        $valid = is_string($text) && ($column === 'nationality'
+            ? preg_match('/\A[A-Z]{2}\z/', $text) === 1
+            : preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $text, $date) === 1 && checkdate((int) $date[2], (int) $date[3], (int) $date[1]));
+
+        return $valid ? $text : throw new EmployeeRejected(self::DETAILS[$column]);
     }
 }

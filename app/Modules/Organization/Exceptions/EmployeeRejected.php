@@ -7,7 +7,8 @@ namespace App\Modules\Organization\Exceptions;
 use RuntimeException;
 
 /**
- * Nomor induk, akun login, atau nomor identitas sudah dipakai karyawan lain, nomor identitasnya salah
- * format, atau nomor induknya tampak seperti NIK. Pesannya boleh ditampilkan ke pengguna. Internal modul Organization.
+ * Nomor induk, akun login, atau nomor identitas sudah dipakai karyawan lain, data identitasnya salah
+ * format atau belum lengkap, atau nomor induknya tampak seperti NIK. Pesannya boleh ditampilkan ke pengguna.
+ * Internal modul Organization.
  */
 final class EmployeeRejected extends RuntimeException {}

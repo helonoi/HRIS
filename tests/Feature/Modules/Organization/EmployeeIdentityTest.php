@@ -13,15 +13,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
-// Kode wilayah 99 tidak ada, jadi NIK ini tidak bisa milik orang sungguhan. Nomor BPJS-nya juga dikarang.
-const NOMOR_UJI_KARYAWAN = ['nik' => '9971064506900021', 'bpjs_health_number' => '9999988880021', 'bpjs_employment_number' => 'UJIABC70021'];
-const NOMOR_LAIN_UJI_KARYAWAN = ['nik' => '9971074507900022', 'bpjs_health_number' => '9999977770022', 'bpjs_employment_number' => 'UJIDEF60022'];
+// Kode wilayah 99 tidak ada, jadi NIK ini tidak bisa milik orang sungguhan. Nomor lainnya juga dikarang.
+const NOMOR_UJI_KARYAWAN = ['nik' => '9971064506900021', 'bpjs_health_number' => '9999988880021', 'bpjs_employment_number' => 'UJIABC70021',
+    'passport_number' => 'PASUJI0099121', 'residence_permit_number' => 'IZINUJI0099121'];
+const NOMOR_LAIN_UJI_KARYAWAN = ['nik' => '9971074507900022', 'bpjs_health_number' => '9999977770022', 'bpjs_employment_number' => 'UJIDEF60022',
+    'passport_number' => 'PASUJI0088122', 'residence_permit_number' => 'IZINUJI0088122'];
 
 // Nomor pertama, tetapi diketik dengan pemisah.
-const KETIKAN_UJI_KARYAWAN = ['nik' => ' 99.7106 450690-0021', 'bpjs_health_number' => "99999-8888\u{A0}0021", 'bpjs_employment_number' => 'uji.abc 70021 '];
+const KETIKAN_UJI_KARYAWAN = ['nik' => ' 99.7106 450690-0021', 'bpjs_health_number' => "99999-8888\u{A0}0021", 'bpjs_employment_number' => 'uji.abc 70021 ',
+    'passport_number' => ' pas-uji 009.9121', 'residence_permit_number' => "izin/uji\u{A0}0099-121"];
 
 const KOLOM_UJI_KARYAWAN = ['nik' => ['nik', 'NIK'], 'BPJS Kesehatan' => ['bpjs_health_number', 'Nomor BPJS Kesehatan'],
-    'BPJS Ketenagakerjaan' => ['bpjs_employment_number', 'Nomor BPJS Ketenagakerjaan']];
+    'BPJS Ketenagakerjaan' => ['bpjs_employment_number', 'Nomor BPJS Ketenagakerjaan'], 'paspor' => ['passport_number', 'Nomor paspor'],
+    'izin tinggal' => ['residence_permit_number', 'Nomor izin tinggal']];
 
 /** Membawa seluruh isi modelnya ke antrean. */
 class PekerjaanUjiKaryawan implements ShouldQueue
@@ -99,8 +103,8 @@ function teksTabelKaryawan(string $tabel): string
     return (string) DB::scalar("select string_agg(t::text, ' ' order by id) from {$tabel} t");
 }
 
-it('menyimpan ketiga nomor tanpa bisa dibaca lewat SQL, dan tetap menemukannya', function () {
-    [$kiriman] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: KETIKAN_UJI_KARYAWAN));
+it('menyimpan semua nomor tanpa bisa dibaca lewat SQL, dan tetap menemukannya', function () {
+    [$kiriman] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: ['nationality' => 'ID', ...KETIKAN_UJI_KARYAWAN]));
     Employee::factory()->create(NOMOR_LAIN_UJI_KARYAWAN);
     $karyawan = Employee::query()->oldest('id')->first();
 
@@ -119,7 +123,7 @@ it('menyimpan ketiga nomor tanpa bisa dibaca lewat SQL, dan tetap menemukannya',
 
 it('tidak mengubah nomor yang tidak disebut, dan mengosongkan yang ditulis kosong', function (?string $kosong) {
     $simpan = app(SaveEmployee::class);
-    $karyawan = $simpan->handle('EMP 01', 'Uji Satu', null, numbers: NOMOR_UJI_KARYAWAN);
+    $karyawan = $simpan->handle('EMP 01', 'Uji Satu', null, numbers: ['nationality' => 'ID', ...NOMOR_UJI_KARYAWAN]);
     $isi = fn () => nomorKaryawan($karyawan->fresh());
 
     $simpan->handle('EMP 02', 'Uji Dua', null, $karyawan->fresh());
@@ -131,22 +135,26 @@ it('tidak mengubah nomor yang tidak disebut, dan mengosongkan yang ditulis koson
 })->with(['null' => null, 'teks kosong' => '', 'hanya pemisah' => ' - ']);
 
 it('mengizinkan banyak karyawan tanpa nomor', function (?string $kosong) {
+    // Selain NIK, yang wajib untuk WNI. WNA tanpa NIK diuji di EmployeeNationalityTest.
+    $tanpa = array_diff(array_keys(NOMOR_UJI_KARYAWAN), ['nik']);
+
     foreach (['EMP 01', 'EMP 02'] as $nomorInduk) {
-        app(SaveEmployee::class)->handle($nomorInduk, 'Uji Satu', null, numbers: array_fill_keys(array_keys(NOMOR_UJI_KARYAWAN), $kosong));
+        app(SaveEmployee::class)->handle($nomorInduk, 'Uji Satu', null, numbers: [...AlatUjiOrganisasi::wni(), ...array_fill_keys($tanpa, $kosong)]);
     }
 
-    expect(Employee::query()->whereNull(array_keys(NOMOR_UJI_KARYAWAN))->count())->toBe(2);
+    expect(Employee::query()->whereNull($tanpa)->count())->toBe(2);
 })->with(['null' => null, 'teks kosong' => '']);
 
 it('menolak nomor yang sudah dipakai walau ditulis dengan pemisah, tanpa mengirim atau menampilkannya', function (string $kolom, string $sebutan) {
     $simpan = app(SaveEmployee::class);
-    $pemilik = $simpan->handle('EMP 01', 'Rahasia Satu', null, numbers: NOMOR_UJI_KARYAWAN);
-    $lain = $simpan->handle('EMP 02', 'Uji Dua', null, numbers: NOMOR_LAIN_UJI_KARYAWAN);
+    $pemilik = $simpan->handle('EMP 01', 'Rahasia Satu', null, numbers: ['nationality' => 'ID', ...NOMOR_UJI_KARYAWAN]);
+    $lain = $simpan->handle('EMP 02', 'Uji Dua', null, numbers: ['nationality' => 'ID', ...NOMOR_LAIN_UJI_KARYAWAN]);
     $semula = teksTabelKaryawan('employees');
     $ganda = [$kolom => KETIKAN_UJI_KARYAWAN[$kolom]];
+    $lengkap = [...AlatUjiOrganisasi::wni(), ...$ganda];
 
     foreach ([new Employee, $lain->fresh()] as $karyawan) {
-        [$kiriman, $galat] = kirimanKaryawan(fn () => $simpan->handle('EMP 03', 'Uji Tiga', null, $karyawan, $ganda));
+        [$kiriman, $galat] = kirimanKaryawan(fn () => $simpan->handle('EMP 03', 'Uji Tiga', null, $karyawan, $lengkap));
 
         expect($galat)->toBeInstanceOf(EmployeeRejected::class)
             ->and($galat->getMessage())->toBe("{$sebutan} ini sudah dipakai.")
@@ -158,13 +166,16 @@ it('menolak nomor yang sudah dipakai walau ditulis dengan pemisah, tanpa mengiri
     expect(teksTabelKaryawan('employees'))->toBe($semula)
         // Menyimpan lagi nomor milik sendiri bukan nomor ganda.
         ->and($simpan->handle('EMP 01', 'Uji Satu', null, $pemilik, $ganda)->fresh()->{$kolom})->toBe(NOMOR_UJI_KARYAWAN[$kolom]);
-})->with(KOLOM_UJI_KARYAWAN);
+    // Nomor izin tinggal boleh sama, karena keunikannya tidak diminta.
+})->with(array_diff_key(KOLOM_UJI_KARYAWAN, ['izin tinggal' => true]));
 
 it('menolak nomor yang salah format tanpa mengirim atau menampilkannya', function (string $kolom, string $sebutan) {
-    [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [$kolom => KETIKAN_UJI_KARYAWAN[$kolom].'0']));
+    // Satu angka lebih, dan untuk yang panjangnya longgar, cukup banyak untuk melewati batasnya.
+    [$lebih, $aturan] = in_array($kolom, ['passport_number', 'residence_permit_number'], true) ? [str_repeat('0', 20), 'harus 5 sampai '] : ['0', 'harus tepat '];
+    [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [$kolom => KETIKAN_UJI_KARYAWAN[$kolom].$lebih]));
 
     expect($galat)->toBeInstanceOf(EmployeeRejected::class)
-        ->and($galat->getMessage())->toStartWith("{$sebutan} ditolak: harus tepat ")
+        ->and($galat->getMessage())->toStartWith("{$sebutan} ditolak: {$aturan}")
         ->and((string) $galat)->toContain('SaveEmployee')
         ->and($galat->getPrevious())->toBeNull()
         ->and(bocorNomorKaryawan((string) $galat))->toBe([])
@@ -172,6 +183,21 @@ it('menolak nomor yang salah format tanpa mengirim atau menampilkannya', functio
         ->and(bocorNomorKaryawan(argumenSaveEmployee($galat)))->toBe([])
         ->and($kiriman)->toBe('');
 })->with(KOLOM_UJI_KARYAWAN);
+
+it('tidak mengirim atau menampilkan nomor yang salah kolom atau yang datanya belum lengkap', function (array $isi, string $pesan) {
+    [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: $isi));
+
+    expect($galat)->toBeInstanceOf(EmployeeRejected::class)
+        ->and($galat->getMessage())->toStartWith($pesan)
+        ->and($galat->getPrevious())->toBeNull()
+        ->and(argumenSaveEmployee($galat))->toContain('SensitiveParameterValue')
+        ->and(bocorNomorKaryawan($kiriman.$galat.argumenSaveEmployee($galat)))->toBe([]);
+})->with([
+    'NIK di kewarganegaraan' => [['nationality' => NOMOR_UJI_KARYAWAN['nik']], 'Kewarganegaraan harus kode negara'],
+    'paspor di tanggal' => [['residence_permit_expires_on' => NOMOR_UJI_KARYAWAN['passport_number']], 'Tanggal berakhir izin tinggal harus'],
+    'WNA tanpa tanggal' => [['nationality' => 'JP', ...NOMOR_UJI_KARYAWAN], 'Nomor paspor, nomor izin tinggal, dan'],
+    'tanpa kewarganegaraan' => [NOMOR_UJI_KARYAWAN, 'Kewarganegaraan wajib diisi.'],
+]);
 
 it('menolak nama kolom yang salah sebelum nomornya dikirim ke database', function (string $kolom) {
     [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [$kolom => NOMOR_UJI_KARYAWAN['nik']]));
@@ -183,7 +209,9 @@ it('menolak nama kolom yang salah sebelum nomornya dikirim ke database', functio
 })->with(['salah ketik' => 'bpjs', 'kolom biasa' => 'name', 'tertukar dengan nomornya' => NOMOR_UJI_KARYAWAN['nik']]);
 
 it('menahan nilai polos, pasangan tidak lengkap, dan nomor ganda yang ditulis lewat SQL', function (string $kolom) {
-    [$pemilik, $lain] = [Employee::factory()->create(NOMOR_UJI_KARYAWAN), Employee::factory()->create()];
+    $pemilik = Employee::factory()->create(NOMOR_UJI_KARYAWAN);
+    // Kewarganegaraannya yang membolehkan kolom ini kosong.
+    $lain = Employee::factory()->create([...NOMOR_LAIN_UJI_KARYAWAN, 'nationality' => $kolom === 'nik' ? 'JP' : 'ID']);
     $ubah = fn (array $isi) => AlatUjiOrganisasi::penolak(fn () => DB::table('employees')->where('id', $lain->id)->update($isi));
     $index = DB::table('employees')->where('id', $pemilik->id)->value("{$kolom}_index");
 
@@ -191,15 +219,15 @@ it('menahan nilai polos, pasangan tidak lengkap, dan nomor ganda yang ditulis le
         ->and($ubah(["{$kolom}_index" => NOMOR_LAIN_UJI_KARYAWAN[$kolom]]))->toBe("employees_{$kolom}_index_check")
         ->and($ubah([$kolom => null]))->toBe("employees_{$kolom}_pair_check")
         ->and($ubah(["{$kolom}_index" => null]))->toBe("employees_{$kolom}_pair_check")
-        ->and($ubah(["{$kolom}_index" => $index]))->toBe("employees_{$kolom}_index_unique")
+        ->and($ubah(["{$kolom}_index" => $index]))->toBe($kolom === 'residence_permit_number' ? null : "employees_{$kolom}_index_unique")
         ->and($ubah([$kolom => null, "{$kolom}_index" => null]))->toBeNull();
 })->with(KOLOM_UJI_KARYAWAN);
 
 it('tidak menampilkan nomor dan index-nya di toArray() dan toJson()', function () {
-    $karyawan = Employee::factory()->create(NOMOR_UJI_KARYAWAN);
+    $karyawan = Employee::factory()->foreigner()->create(NOMOR_UJI_KARYAWAN);
 
     foreach ([$karyawan, $karyawan->fresh()] as $satu) {
-        expect(array_keys($satu->toArray()))->toEqualCanonicalizing(['id', 'employee_number', 'name', 'user_id', 'created_at', 'updated_at'])
+        expect(array_keys($satu->toArray()))->toEqualCanonicalizing(['id', 'employee_number', 'name', 'user_id', 'created_at', 'updated_at', 'nationality', 'residence_permit_expires_on'])
             ->and(bocorNomorKaryawan($satu->toJson()))->toBe([]);
     }
 });
@@ -212,23 +240,26 @@ it('hanya mencatat bahwa nomornya berubah di riwayat, untuk kejadian mana pun', 
         array_push($sandi, ...array_values(array_filter(array_intersect_key($baris, new Employee()->getCasts()), is_string(...))));
     };
 
-    $karyawan = $simpan->handle('EMP 01', 'Uji', null, numbers: NOMOR_UJI_KARYAWAN);
+    // WNA, supaya NIK-nya bisa dikosongkan.
+    $karyawan = $simpan->handle('EMP 01', 'Uji', null, numbers: ['nationality' => 'JP', 'residence_permit_expires_on' => '2027-01-31', ...NOMOR_UJI_KARYAWAN]);
     $catat();
-    $simpan->handle('EMP 01', 'Uji', null, $karyawan, NOMOR_LAIN_UJI_KARYAWAN);
+    $simpan->handle('EMP 01', 'Uji', null, $karyawan, ['nationality' => 'KR', 'residence_permit_expires_on' => '2028-02-29', ...NOMOR_LAIN_UJI_KARYAWAN]);
     $catat();
     $simpan->handle('EMP 01', 'Uji', null, $karyawan, ['nik' => null]);
     $karyawan->delete();
 
     $samar = fn (string ...$kolom) => array_fill_keys([...$kolom, ...array_map(fn (string $satu) => "{$satu}_index", $kolom)], '[BERUBAH]');
-    $semua = $samar(...array_keys(NOMOR_UJI_KARYAWAN));
+    // Kewarganegaraan dan masa izin tinggal ikut disamarkan, karena isi `audits` tidak bisa dihapus.
+    $semua = [...$samar(...array_keys(NOMOR_UJI_KARYAWAN)), 'nationality' => '[BERUBAH]', 'residence_permit_expires_on' => '[BERUBAH]'];
     $utuh = ['employee_number' => 'EMP 01', 'user_id' => null, 'name' => '[BERUBAH]', ...$semua];
     $teks = teksTabelKaryawan('audits');
 
     expect(AlatUjiOrganisasi::riwayat($karyawan))->toEqual([
         ['created', [], $utuh], ['updated', $semua, $semua], ['updated', $samar('nik'), $samar('nik')], ['deleted', $utuh, []],
-    ])->and($sandi)->toHaveCount(12)
+    ])->and($sandi)->toHaveCount(20)
         ->and(array_filter($sandi, fn (string $satu) => str_contains($teks, $satu)))->toBe([])
-        ->and(bocorNomorKaryawan($teks))->toBe([]);
+        ->and(bocorNomorKaryawan($teks))->toBe([])
+        ->and($teks)->not->toContain('JP')->not->toContain('KR')->not->toContain('2027-01-31')->not->toContain('2028-02-29');
 });
 
 it('tidak meninggalkan nomor di failed_jobs dan log saat job yang membawa karyawan gagal', function (string $job, string $cara, string $pesan) {
@@ -262,11 +293,14 @@ it('membuat karyawan fiktif dengan NIK berawalan 99 dan nomor yang tidak berulan
             ->and($karyawan->every(fn (Employee $satu) => $jenis->normalize($satu->{$kolom}) === $satu->{$kolom}))->toBeTrue();
     }
 
-    expect(Employee::factory()->create(['nik' => null])->fresh()->nik)->toBeNull();
+    expect(Employee::factory()->create(['bpjs_health_number' => null])->fresh()->bpjs_health_number)->toBeNull()
+        ->and($karyawan->unique('nationality')->pluck('nationality')->all())->toBe(['ID']);
 });
 
 it('menghapus kolom, index, dan CHECK saat migrasinya turun, lalu memasangnya lagi', function () {
-    $migrasi = ['--path' => 'database/migrations/2026_12_24_000400_add_identity_numbers_to_employees_table.php'];
+    // Migrasi data WNA ikut turun, karena CHECK-nya menyebut kolom `nik`.
+    $migrasi = ['--path' => ['database/migrations/2026_12_24_000400_add_identity_numbers_to_employees_table.php',
+        'database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php']];
     $susunan = fn () => [
         Schema::getColumnListing('employees'),
         DB::table('pg_constraint')->whereRaw("conrelid = 'employees'::regclass")->orderBy('conname')->pluck('conname')->all(),

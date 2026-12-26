@@ -19,18 +19,30 @@ class EmployeeFactory extends Factory
             'employee_number' => fake()->unique()->numerify('FIKTIF-######'),
             'name' => fake()->name(),
             'user_id' => null,
+            'nationality' => 'ID',
         ];
+    }
+
+    public function foreigner(): static
+    {
+        return $this->state(['nationality' => 'JP']);
     }
 
     /**
      * Diisi lewat model, bukan di definition(), supaya raw() tidak memuat nomor polos yang ditolak CHECK.
-     * Nomor yang ditulis di create() atau make() tidak ditimpa, juga bila null.
+     * Nomor yang ditulis di create() atau make() tidak ditimpa, juga bila null. Yang wajib mengikuti kewarganegaraannya.
      */
     public function configure(): static
     {
         return $this->afterMaking(fn (Employee $employee) => $employee->forceFill(array_diff_key([
-            // Kode wilayah 99 tidak ada, jadi nomornya tidak bisa milik orang sungguhan.
-            'nik' => fake()->unique()->numerify('99##############'),
+            ...($employee->nationality === 'ID' ? [
+                // Kode wilayah 99 tidak ada, jadi nomornya tidak bisa milik orang sungguhan.
+                'nik' => fake()->unique()->numerify('99##############'),
+            ] : [
+                'passport_number' => fake()->unique()->numerify('FIKTIF######'),
+                'residence_permit_number' => fake()->unique()->numerify('FIKTIFIZIN######'),
+                'residence_permit_expires_on' => today()->addYear()->toDateString(),
+            ]),
             'bpjs_health_number' => fake()->unique()->numerify('99999########'),
             'bpjs_employment_number' => fake()->unique()->numerify('FIKTIF#####'),
         ], $employee->getAttributes())));

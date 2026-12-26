@@ -13,7 +13,7 @@ const NIK_UJI_NOMOR_INDUK = '9971084508900031';
 /** CHECK yang menolak nomor induk ini lewat SQL, atau null bila diterima. */
 function penolakNomorInduk(string $nomor): ?string
 {
-    return AlatUjiOrganisasi::penolak(fn () => DB::table('employees')->insert(Employee::factory()->raw(['employee_number' => $nomor])));
+    return AlatUjiOrganisasi::penolak(fn () => DB::table('employees')->insert(AlatUjiOrganisasi::barisKaryawan(['employee_number' => $nomor])));
 }
 
 it('menolak nomor induk yang persis 16 angka, tanpa mengirim atau menampilkannya', function (string $nomor) {
@@ -51,7 +51,7 @@ it('menolak nomor induk yang persis 16 angka, tanpa mengirim atau menampilkannya
 ]);
 
 it('menerima nomor induk lain yang mirip', function (string $nomor) {
-    expect(app(SaveEmployee::class)->handle($nomor, 'Uji Satu', null)->fresh()->employee_number)->toBe($nomor);
+    expect(app(SaveEmployee::class)->handle($nomor, 'Uji Satu', null, numbers: AlatUjiOrganisasi::wni())->fresh()->employee_number)->toBe($nomor);
     Employee::query()->delete();
     expect(penolakNomorInduk($nomor))->toBeNull();
 })->with([
