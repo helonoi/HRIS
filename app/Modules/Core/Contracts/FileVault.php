@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Core\Enums\AccessAction;
 use App\Modules\Core\Files\EncryptedFileVault;
 use App\Modules\Core\Models\File;
+use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Container\Attributes\Bind;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
 use RuntimeException;
 
-/** Satu-satunya cara menyimpan dan membuka berkas. */
+/** Satu-satunya cara menyimpan, membuka, dan menghapus berkas. */
 #[Bind(EncryptedFileVault::class)]
 interface FileVault
 {
@@ -27,12 +28,15 @@ interface FileVault
      *
      * @param  string  $path  Berkas biasa yang belum dienkripsi, misalnya hasil unggahan.
      * @param  class-string<Model>  $ownerType  Policy model ini yang menentukan siapa boleh membukanya.
+     * @param  ?DateTimeInterface  $expiresAt  Mulai waktu ini berkas tidak bisa dibuka, lalu isinya dibuang seperti
+     *                                         di delete(). Zona waktunya bebas, dan pecahan detiknya diabaikan.
      *
-     * @throws InvalidArgumentException $ownerType bukan model, atau pengunggah belum tersimpan.
+     * @throws InvalidArgumentException $ownerType bukan model, pengunggah belum tersimpan, atau waktu
+     *                                  kedaluwarsanya sudah lewat.
      * @throws FileRejected Berkasnya tidak bisa diterima. Alasannya boleh ditampilkan ke pengguna.
      * @throws RuntimeException Berkasnya gagal disimpan karena sebab lain.
      */
-    public function store(string $path, string $ownerType, User $uploader): File;
+    public function store(string $path, string $ownerType, User $uploader, ?DateTimeInterface $expiresAt = null): File;
 
     /**
      * Memeriksa hak pembaca lewat policy pemilik berkas, memeriksa keutuhan seluruh isinya, mencatat
@@ -51,4 +55,20 @@ interface FileVault
      * @throws RuntimeException Berkasnya rusak, kuncinya salah, atau aksesnya gagal dicatat.
      */
     public function open(string $uuid, ?User $reader, AccessAction $action = AccessAction::View): OpenedFile;
+
+    /**
+     * Menutup akses ke berkas seketika. Isi dan kuncinya dibuang tugas terjadwal, paling lama sekitar
+     * satu jam kemudian, sedangkan barisnya tetap ada. Tidak bisa dibatalkan setelah transaksinya selesai.
+     *
+     * Haknya tidak diperiksa di sini: modul pemanggil wajib memeriksa bahwa pelakunya berhak dan berkasnya
+     * memang milik data yang sedang diubah, lalu mencatat pelakunya. Jangan meneruskan uuid dari request
+     * begitu saja.
+     *
+     * Boleh dipanggil di dalam transaksi database: bila transaksi itu batal, berkasnya tidak jadi
+     * terhapus. Boleh dipanggil lagi untuk berkas yang sudah dihapus. Unduhan yang sudah dimulai tetap
+     * selesai.
+     *
+     * @throws ModelNotFoundException Berkasnya tidak pernah ada.
+     */
+    public function delete(string $uuid): void;
 }

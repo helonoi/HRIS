@@ -10,11 +10,13 @@ use App\Modules\Core\Contracts\FileVault;
 use App\Modules\Core\Contracts\OpenedFile;
 use App\Modules\Core\Enums\AccessAction;
 use App\Modules\Core\Models\File;
+use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use League\Flysystem\FilesystemException;
@@ -25,11 +27,12 @@ use Throwable;
 
 /**
  * Menyimpan berkas ke disk `berkas` dengan uuid sebagai namanya, dan keterangannya ke tabel `files`,
- * lalu membukanya lagi untuk yang berhak. Internal modul Core; pemanggil memakai FileVault.
+ * lalu membukanya lagi untuk yang berhak. Isi berkas yang dihapus dibuang FilePurger. Internal modul
+ * Core; pemanggil memakai FileVault.
  */
 final readonly class EncryptedFileVault implements FileVault
 {
-    private const string DISK = 'berkas';
+    public const string DISK = 'berkas';
 
     public function __construct(
         private FileSealer $sealer,
@@ -40,7 +43,7 @@ final readonly class EncryptedFileVault implements FileVault
         private LoggerInterface $log,
     ) {}
 
-    public function store(#[SensitiveParameter] string $path, #[SensitiveParameter] string $ownerType, User $uploader): File
+    public function store(#[SensitiveParameter] string $path, #[SensitiveParameter] string $ownerType, User $uploader, ?DateTimeInterface $expiresAt = null): File
     {
         // Teksnya tidak diulang di pesan, karena bisa saja berisi NIK.
         if (! is_subclass_of($ownerType, Model::class)) {
@@ -54,6 +57,13 @@ final readonly class EncryptedFileVault implements FileVault
             throw new InvalidArgumentException('Pengunggah berkas harus tersimpan dan ber-id bilangan bulat.');
         }
 
+        // Eloquent menyimpan jamnya tanpa zona waktu dan tanpa pecahan detik.
+        $expiresAt = $expiresAt === null ? null : Carbon::instance($expiresAt)->utc()->startOfSecond();
+
+        if ($expiresAt !== null && now()->gte($expiresAt)) {
+            throw new InvalidArgumentException('Waktu kedaluwarsa berkas sudah lewat.');
+        }
+
         $file = new File;
         $file->uuid = $file->newUniqueId();
         [$sealed, $attributes] = $this->sealer->seal($path, $file->uuid);
@@ -63,6 +73,7 @@ final readonly class EncryptedFileVault implements FileVault
             // Ejaan resmi, karena PHP menerima nama class dengan huruf besar-kecil yang berbeda.
             'owner_type' => (new ReflectionClass($ownerType))->getName(),
             'uploader_id' => $uploaderId,
+            'expires_at' => $expiresAt,
         ]);
         $this->save($file, $sealed);
 
@@ -71,13 +82,7 @@ final readonly class EncryptedFileVault implements FileVault
 
     public function open(string $uuid, ?User $reader, AccessAction $action = AccessAction::View): OpenedFile
     {
-        // PostgreSQL menolak uuid yang salah bentuk dengan galat. Baris yang terhapus ikut dicari,
-        // supaya yang tidak berhak mendapat jawaban yang sama untuk semua berkas.
-        $file = Str::isUuid($uuid) ? File::withTrashed()->where('uuid', $uuid)->first() : null;
-
-        if ($file === null) {
-            throw (new ModelNotFoundException)->setModel(File::class);
-        }
+        $file = $this->find($uuid);
 
         if ($reader === null) {
             throw new AuthorizationException;
@@ -95,6 +100,21 @@ final readonly class EncryptedFileVault implements FileVault
         $this->accessLog->record($reader, $action, $file);
 
         return $opened;
+    }
+
+    public function delete(string $uuid): void
+    {
+        // Lewat kueri: baris yang sudah terhapus tidak berubah, dan event listener tidak bisa membatalkannya.
+        File::query()->whereKey($this->find($uuid)->getKey())->delete();
+    }
+
+    /** Baris yang terhapus ikut dicari, supaya yang tidak berhak mendapat jawaban yang sama untuk semua berkas. */
+    private function find(string $uuid): File
+    {
+        // PostgreSQL menolak uuid yang salah bentuk dengan galat.
+        $file = Str::isUuid($uuid) ? File::withTrashed()->where('uuid', $uuid)->first() : null;
+
+        return $file ?? throw (new ModelNotFoundException)->setModel(File::class);
     }
 
     /** @return resource */
