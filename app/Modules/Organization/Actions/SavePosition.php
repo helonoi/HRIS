@@ -9,11 +9,11 @@ use App\Modules\Organization\Models\Position;
 use App\Modules\Organization\Services\NameCleaner;
 use Illuminate\Database\UniqueConstraintViolationException;
 
-/** Menambah jabatan, atau mengubahnya bila modelnya diberikan. Internal modul Organization. */
+/** Menyimpan nama jabatan. Jabatan baru dibuat lewat CreatePosition, bersama golongannya. Internal modul Organization. */
 final readonly class SavePosition
 {
     /** @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai. */
-    public function handle(string $name, Position $position = new Position): Position
+    public function handle(string $name, Position $position): Position
     {
         $position->name = NameCleaner::clean($name);
 

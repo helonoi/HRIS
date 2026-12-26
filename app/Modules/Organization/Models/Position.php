@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use OwenIt\Auditing\Contracts\Auditable;
 
-/** Jabatan, satu daftar untuk semua badan hukum. Hanya ditulis lewat SavePosition. Internal modul Organization. */
+/** Jabatan, satu daftar untuk semua badan hukum. Hanya ditulis lewat CreatePosition dan SavePosition. Internal modul Organization. */
 #[UseFactory(PositionFactory::class)]
 #[UsePolicy(PositionPolicy::class)]
 final class Position extends Model implements Auditable

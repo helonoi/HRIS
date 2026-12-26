@@ -16,8 +16,8 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 /**
  * Golongan sebuah jabatan mulai tanggal tertentu, sampai perubahan berikutnya. Tidak pernah diubah atau
- * dihapus, hanya dibatalkan satu kali lewat `voided_at`. Hanya ditulis lewat SetPositionGrade.
- * Internal modul Organization.
+ * dihapus, hanya dibatalkan satu kali lewat `voided_at`. Hanya ditulis lewat SetPositionGrade
+ * dan CorrectPositionGrade. Internal modul Organization.
  */
 #[UseFactory(PositionGradeFactory::class)]
 #[UsePolicy(PositionGradePolicy::class)]
