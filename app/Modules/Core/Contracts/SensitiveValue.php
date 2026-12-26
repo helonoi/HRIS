@@ -25,6 +25,12 @@ enum SensitiveValue: string
     /** BPJS Ketenagakerjaan. Nomor lama dari masa Jamsostek bisa memuat huruf. */
     case BpjsEmployment = 'bpjs_employment';
 
+    /** Paspor negara mana pun, jadi bentuknya longgar. */
+    case Passport = 'passport';
+
+    /** Izin tinggal WNA, misalnya KITAS atau KITAP. */
+    case ResidencePermit = 'residence_permit';
+
     /** Spasi, karakter kontrol, karakter tak terlihat, tanda hubung, garis miring, dan kurung. Belum titik dan koma. */
     private const string SEPARATORS_EXCEPT_DECIMAL = '#[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}\-\x{2010}\x{2011}/()]+#u';
 
@@ -64,9 +70,9 @@ enum SensitiveValue: string
         }
 
         $reason = match (true) {
-            // Dihitung dari teks asli, karena tanpa pemisah dua rekening menyatu menjadi satu nomor.
-            $this === self::BankAccount && self::holdsSeveralAccounts($value) => 'berisi lebih dari satu nomor, isi satu rekening saja',
-            $this !== self::BpjsEmployment => null,
+            // Dihitung dari teks asli, karena tanpa pemisah dua nomor menyatu menjadi satu nomor.
+            in_array($this, [self::BankAccount, self::Passport, self::ResidencePermit], true) && self::holdsSeveralAccounts($value) => 'berisi lebih dari satu nomor, isi satu '.($this === self::BankAccount ? 'rekening' : 'nomor').' saja',
+            in_array($this, [self::Nik, self::BankAccount, self::BpjsHealth], true) => null,
             preg_match('/[0-9]/', $text) !== 1 => 'tidak memuat angka',
             // Tanda minus pangkatnya sudah terbuang sebagai tanda hubung.
             preg_match('/\A[.,]*[0-9]+[.,][0-9]+E[0-9]+[.,]*\z/i', $decimalText) === 1 => 'berupa notasi ilmiah dari Excel, isi ulang sebagai teks',
@@ -80,6 +86,8 @@ enum SensitiveValue: string
             self::BankAccount => ['/\A[0-9]{6,20}\z/', 'harus 6 sampai 20 angka'],
             self::BpjsHealth => ['/\A[0-9]{13}\z/', 'harus tepat 13 angka'],
             self::BpjsEmployment => ['/\A[0-9A-Z]{11}\z/', 'harus tepat 11 angka atau huruf A sampai Z'],
+            self::Passport => ['/\A[0-9A-Z]{5,20}\z/', 'harus 5 sampai 20 angka atau huruf A sampai Z'],
+            self::ResidencePermit => ['/\A[0-9A-Z]{5,30}\z/', 'harus 5 sampai 30 angka atau huruf A sampai Z'],
         };
 
         return $reason === null && preg_match($pattern, $text) === 1 ? $text : throw new InvalidSensitiveValue($this, $reason ?? $rule);
@@ -123,6 +131,8 @@ enum SensitiveValue: string
             self::BankAccount => 'Nomor rekening',
             self::BpjsHealth => 'Nomor BPJS Kesehatan',
             self::BpjsEmployment => 'Nomor BPJS Ketenagakerjaan',
+            self::Passport => 'Nomor paspor',
+            self::ResidencePermit => 'Nomor izin tinggal',
         };
     }
 }
