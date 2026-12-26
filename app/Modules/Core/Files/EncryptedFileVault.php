@@ -27,11 +27,12 @@ use Throwable;
 
 /**
  * Menyimpan berkas ke disk `berkas` dengan uuid sebagai namanya, dan keterangannya ke tabel `files`,
- * lalu membukanya lagi untuk yang berhak. Internal modul Core; pemanggil memakai FileVault.
+ * lalu membukanya lagi untuk yang berhak. Isi berkas yang dihapus dibuang FilePurger. Internal modul
+ * Core; pemanggil memakai FileVault.
  */
 final readonly class EncryptedFileVault implements FileVault
 {
-    private const string DISK = 'berkas';
+    public const string DISK = 'berkas';
 
     public function __construct(
         private FileSealer $sealer,

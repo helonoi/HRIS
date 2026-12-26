@@ -28,8 +28,8 @@ interface FileVault
      *
      * @param  string  $path  Berkas biasa yang belum dienkripsi, misalnya hasil unggahan.
      * @param  class-string<Model>  $ownerType  Policy model ini yang menentukan siapa boleh membukanya.
-     * @param  ?DateTimeInterface  $expiresAt  Mulai waktu ini berkas tidak bisa dibuka. Zona waktunya bebas, dan
-     *                                         pecahan detiknya diabaikan.
+     * @param  ?DateTimeInterface  $expiresAt  Mulai waktu ini berkas tidak bisa dibuka, lalu isinya dibuang seperti
+     *                                         di delete(). Zona waktunya bebas, dan pecahan detiknya diabaikan.
      *
      * @throws InvalidArgumentException $ownerType bukan model, pengunggah belum tersimpan, atau waktu
      *                                  kedaluwarsanya sudah lewat.
@@ -57,8 +57,8 @@ interface FileVault
     public function open(string $uuid, ?User $reader, AccessAction $action = AccessAction::View): OpenedFile;
 
     /**
-     * Menutup akses ke berkas seketika. Barisnya tetap ada. Tidak bisa dibatalkan setelah transaksinya
-     * selesai.
+     * Menutup akses ke berkas seketika. Isi dan kuncinya dibuang tugas terjadwal, paling lama sekitar
+     * satu jam kemudian, sedangkan barisnya tetap ada. Tidak bisa dibatalkan setelah transaksinya selesai.
      *
      * Haknya tidak diperiksa di sini: modul pemanggil wajib memeriksa bahwa pelakunya berhak dan berkasnya
      * memang milik data yang sedang diubah, lalu mencatat pelakunya. Jangan meneruskan uuid dari request
