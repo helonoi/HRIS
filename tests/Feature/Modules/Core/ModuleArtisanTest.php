@@ -192,4 +192,9 @@ it('menampilkan isi Filament modul di permintaan web, sebelum dan sesudah optimi
     $tulis('Lembur', 'Filament/Pages', 'LemburResource', $resource);
     $periksa();
     $gagal("{$this->salinan}/app/Modules/Lembur/Filament/Pages/LemburResource.php", 'tempatnya di Filament/Resources/');
+
+    // Setelah dipindah ke tempatnya, alamatnya sama dengan milik modul lain.
+    File::deleteDirectory("{$this->salinan}/app/Modules/Lembur/Filament/Pages");
+    $tulis('Lembur', 'Filament/Resources', 'LemburResource', $resource);
+    $gagal('/admin/pengajuan', 'App\Modules\Cuti\Filament\Resources\CutiResource', 'App\Modules\Lembur\Filament\Resources\LemburResource');
 });

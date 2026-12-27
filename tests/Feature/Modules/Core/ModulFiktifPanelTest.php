@@ -2,10 +2,18 @@
 
 // Semua pengguna dan data di sini karangan.
 
+use App\Filament\Auth\Login;
 use App\Models\User;
+use App\Modules\Core\Modules\DuplicatePanelAddress;
+use Filament\Facades\Filament;
+use Filament\Pages\Dashboard;
+use Filament\Pages\Page;
 use Filament\Panel;
+use Filament\Resources\Resource;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Tests\Feature\Modules\Core\AlatUjiPanelModul;
 use Tests\Feature\Modules\Core\MemakaiModulFiktif;
@@ -105,3 +113,49 @@ it('punya isi panel yang sama dengan isi folder modul', function () {
         ->toEqualCanonicalizing([ContohResource::class, HalamanContoh::class, HalamanPenerima::class, JumlahContoh::class])
         ->toEqualCanonicalizing(AlatUjiPanelModul::isiFolder($folder, 'Tests\Fixtures\ModulFiktif'));
 });
+
+final class ResourceGandaUji extends Resource
+{
+    protected static ?string $model = Contoh::class;
+
+    protected static ?string $slug = 'contoh';
+
+    public static function getPages(): array
+    {
+        return ['index' => ListContoh::route('/')];
+    }
+}
+
+final class HalamanGandaUji extends Page
+{
+    protected static ?string $slug = 'contoh';
+}
+
+final class HalamanGandaHalamanUji extends Page
+{
+    protected static ?string $slug = 'halaman-contoh';
+}
+
+final class HalamanGandaLoginUji extends Page
+{
+    protected static ?string $slug = 'login';
+}
+
+final class DasborGandaUji extends Dashboard {}
+
+it('menolak dua class di satu alamat', function (string $class, string $alamat, string $pertama, string $kedua) {
+    $panel = Filament::getPanel('admin');
+    is_subclass_of($class, Resource::class) ? $panel->resources([$class]) : $panel->pages([$class]);
+    // Pendaftaran route panel diulang dari kosong, seperti saat aplikasi menyala.
+    Route::setRoutes(new RouteCollection);
+
+    expect(fn () => require base_path('vendor/filament/filament/routes/web.php'))
+        ->toThrow(new DuplicatePanelAddress($alamat, $pertama, $kedua));
+})->with([
+    'resource dan resource' => [ResourceGandaUji::class, 'admin/contoh', ContohResource::class, ResourceGandaUji::class],
+    'halaman dan resource' => [HalamanGandaUji::class, 'admin/contoh', HalamanGandaUji::class, ContohResource::class],
+    'halaman dan halaman' => [HalamanGandaHalamanUji::class, 'admin/halaman-contoh', HalamanContoh::class, HalamanGandaHalamanUji::class],
+    'dasbor' => [DasborGandaUji::class, 'admin', Dashboard::class, DasborGandaUji::class],
+    // Tanpa ditolak, halaman ini menggantikan halaman login dan tidak ada yang bisa masuk.
+    'halaman login' => [HalamanGandaLoginUji::class, 'admin/login', Login::class, HalamanGandaLoginUji::class],
+]);
