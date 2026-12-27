@@ -17,7 +17,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 /**
  * Cabang milik satu badan hukum. Model jangkar: modul lain boleh membacanya, tetapi hanya modul
- * Organization yang menulisnya, lewat SaveBranch.
+ * Organization yang menulisnya, lewat SaveBranch dan SwitchMasterData.
  *
  * @property BranchTimeZone $time_zone
  */

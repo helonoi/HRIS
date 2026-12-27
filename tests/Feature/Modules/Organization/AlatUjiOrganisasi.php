@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use stdClass;
 
@@ -104,6 +106,52 @@ final class AlatUjiOrganisasi
     {
         return DB::table('audits')->where(['auditable_type' => $model::class, 'auditable_id' => $model->getKey()])->orderBy('id')->get()
             ->map(fn (stdClass $a): array => [$a->event, json_decode($a->old_values, true), json_decode($a->new_values, true)])->all();
+    }
+
+    /** Hasil $orangKedua, yang dijalankan proses lain selama transaksi $orangPertama belum selesai. */
+    public static function bersamaan(Closure $orangPertama, string $orangKedua): string
+    {
+        $awal = 'require "vendor/autoload.php"; (require "bootstrap/app.php")->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();';
+        $lain = null;
+
+        DB::transaction(function () use ($orangPertama, $orangKedua, $awal, &$lain) {
+            $orangPertama();
+            $lain = Process::path(base_path())->timeout(60)->env(['DB_DATABASE' => DB::connection()->getDatabaseName()])->start([PHP_BINARY, '-r',
+                "{$awal} try { {$orangKedua} echo 'DITERIMA'; } catch (Throwable \$e) { echo class_basename(\$e), ' ', \$e->getCode(), ' ', \$e->getMessage(); }"]);
+
+            // Kalau proses lain tidak pernah menunggu, keduanya tidak benar-benar bersamaan dan tesnya tidak membuktikan apa pun.
+            $menunggu = fn (): bool => DB::table('pg_locks')->whereRaw('not granted and pg_backend_pid() = any(pg_blocking_pids(pid))')->exists();
+            for ($i = 0; $i < 600 && $lain->running() && ! $menunggu(); $i++) {
+                Sleep::for(50)->milliseconds();
+            }
+            expect($menunggu())->toBeTrue($lain->latestOutput().$lain->latestErrorOutput());
+        });
+
+        return $lain->wait()->output();
+    }
+
+    /** SQLSTATE dari query yang dijalankan koneksi lain, atau null bila diterima. 55P03 berarti barisnya sedang dikunci. */
+    public static function galatKoneksiLain(string $sql): ?string
+    {
+        config(['database.connections.lain' => config('database.connections.pgsql')]);
+
+        try {
+            DB::connection('lain')->select($sql);
+        } catch (QueryException $galat) {
+            return $galat->getCode();
+        } finally {
+            DB::purge('lain');
+        }
+
+        return null;
+    }
+
+    /** Isi semua tabel data induk beserta catatan auditnya, supaya perubahan apa pun ketahuan. */
+    public static function isiDataInduk(): string
+    {
+        $tabel = ['legal_entities', 'branches', 'departments', 'positions', 'job_grades', 'legal_entity_departments', 'legal_entity_positions', 'position_grades', 'audits'];
+
+        return (string) json_encode(array_map(fn (string $nama) => DB::table($nama)->orderBy('id')->get(), $tabel));
     }
 
     /**

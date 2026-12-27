@@ -5,16 +5,22 @@ declare(strict_types=1);
 namespace App\Modules\Organization\Actions;
 
 use App\Modules\Organization\Contracts\BranchTimeZone;
+use App\Modules\Organization\Exceptions\MasterDataRejected;
 use App\Modules\Organization\Exceptions\NameRejected;
 use App\Modules\Organization\Models\Branch;
 use App\Modules\Organization\Models\LegalEntity;
+use App\Modules\Organization\Services\MasterData;
 use App\Modules\Organization\Services\NameCleaner;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /** Menambah cabang, atau mengubahnya bila modelnya diberikan. Internal modul Organization. */
 final readonly class SaveBranch
 {
-    /** @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai di badan hukum yang sama. */
+    /**
+     * @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai di badan hukum yang sama.
+     * @throws MasterDataRejected Cabang baru atau cabang pindahan memilih badan hukum nonaktif.
+     */
     public function handle(LegalEntity $legalEntity, string $name, BranchTimeZone $timeZone, Branch $branch = new Branch): Branch
     {
         $branch->name = NameCleaner::clean($name);
@@ -22,7 +28,14 @@ final readonly class SaveBranch
         $branch->legalEntity()->associate($legalEntity);
 
         try {
-            $branch->save();
+            DB::transaction(function () use ($legalEntity, $branch): void {
+                // Hanya bila badan hukumnya berubah, supaya data cabang di badan hukum nonaktif tetap bisa diperbaiki.
+                if ($branch->isDirty('legal_entity_id')) {
+                    MasterData::requireActive($legalEntity);
+                }
+
+                $branch->save();
+            });
         } catch (UniqueConstraintViolationException $exception) {
             // Tidak diperiksa sebelum menyimpan, karena orang lain bisa memakai nama itu di antaranya.
             throw $exception->index === 'branches_legal_entity_id_name_unique'
