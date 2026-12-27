@@ -36,7 +36,6 @@ use Throwable;
  *
  * @phpstan-require-implements \OwenIt\Auditing\Contracts\Auditable
  */
-// @phpstan-ignore trait.unused
 trait AuditsSafely
 {
     use Auditable {
@@ -55,12 +54,17 @@ trait AuditsSafely
     private array $rowBefore = [];
 
     /**
-     * Mencatat kejadian tanpa nilai apa pun, misalnya `password_diganti`. Teks yang ditolak bisa saja
-     * berisi NIK, jadi disembunyikan dari stack trace.
+     * Mencatat kejadian, misalnya `password_diganti`, boleh dengan nilai lama dan baru. Nilainya disaring
+     * seperti kolom biasa: hanya nama di `$auditInclude` yang nilainya tercatat, nama di `$auditExclude`
+     * tidak tercatat sama sekali, dan daftar (array) disamarkan. Supaya batal bersama perubahan datanya,
+     * panggil di dalam transaksi yang sama.
+     *
+     * @param  array<string, mixed>  $old
+     * @param  array<string, mixed>  $new
      */
-    public function recordAuditEvent(#[SensitiveParameter] string $event): void
+    public function recordAuditEvent(#[SensitiveParameter] string $event, #[SensitiveParameter] array $old = [], #[SensitiveParameter] array $new = []): void
     {
-        $this->writeCustomAudit($event, []);
+        $this->writeCustomAudit($event, $old, $new);
     }
 
     public function getAuditInclude(): array
@@ -161,7 +165,7 @@ trait AuditsSafely
     {
         $this->inAuditTransaction(function () use ($relationName, $id, $attributes, $touch, $columns, $callback): void {
             $this->packageAuditAttach($relationName, $id, $attributes, $touch, $columns, $callback);
-            $this->writeCustomAudit('attach', [$relationName => AuditMask::MASK]);
+            $this->writeRelationAudit('attach', $relationName);
         });
     }
 
@@ -177,7 +181,7 @@ trait AuditsSafely
             $detached = $this->packageAuditDetach($relationName, $ids, $touch, $columns, $callback);
 
             if ($detached > 0) {
-                $this->writeCustomAudit('detach', [$relationName => AuditMask::MASK]);
+                $this->writeRelationAudit('detach', $relationName);
             }
 
             return $detached;
@@ -197,7 +201,7 @@ trait AuditsSafely
             $changes = $this->packageAuditSync($relationName, $ids, $detaching, $columns, $callback);
 
             if (array_filter($changes) !== []) {
-                $this->writeCustomAudit('sync', [$relationName => AuditMask::MASK]);
+                $this->writeRelationAudit('sync', $relationName);
             }
 
             return $changes;
@@ -256,8 +260,16 @@ trait AuditsSafely
         }
     }
 
-    /** @param  array<string, string>  $values */
-    private function writeCustomAudit(#[SensitiveParameter] string $event, array $values): void
+    private function writeRelationAudit(string $event, string $relationName): void
+    {
+        $this->writeCustomAudit($event, [$relationName => AuditMask::MASK], [$relationName => AuditMask::MASK]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $old
+     * @param  array<string, mixed>  $new
+     */
+    private function writeCustomAudit(#[SensitiveParameter] string $event, #[SensitiveParameter] array $old, #[SensitiveParameter] array $new): void
     {
         if (static::isAuditingDisabled()) {
             return;
@@ -265,7 +277,7 @@ trait AuditsSafely
 
         $this->auditEvent = $event;
         $this->isCustomEvent = true;
-        $this->auditCustomOld = $this->auditCustomNew = $values;
+        [$this->auditCustomOld, $this->auditCustomNew] = [$old, $new];
 
         try {
             app(AuditWriter::class)->audit($this);
@@ -305,6 +317,12 @@ trait AuditsSafely
     protected function getCreatedEventAttributes(): array
     {
         return [[], $this->auditSnapshot()];
+    }
+
+    /** @return array{array<string, mixed>, array<string, mixed>} */
+    protected function getCustomEventAttributes(): array
+    {
+        return [$this->auditableColumns($this->auditCustomOld ?? []), $this->auditableColumns($this->auditCustomNew ?? [])];
     }
 
     /** @return array{array<string, mixed>, array<string, mixed>} */
