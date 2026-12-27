@@ -95,8 +95,11 @@ test('halaman panel tidak memuat apa pun dari situs luar', function () {
         'profil' => $panel->buka('/admin/profile'),
     ]);
 
+    // Dari APP_URL, yang di .env.example memakai port.
+    $asal = rtrim((string) config('app.url'), '/');
+
     foreach ($html as $halaman => $isi) {
-        preg_match_all('~(?:src|href)="http://localhost(/(?:css|js|fonts)/[^"?]+)~', $isi, $aset);
+        preg_match_all('~(?:src|href)="'.preg_quote($asal, '~').'(/(?:css|js|fonts)/[^"?]+)~', $isi, $aset);
         $berkas = array_map(public_path(...), array_unique($aset[1]));
         $css = array_filter($berkas, fn (string $jalur) => str_ends_with($jalur, '.css'));
         expect($css)->not->toBeEmpty()->and(array_filter($berkas, fn (string $jalur) => ! is_file($jalur)))->toBe([]);
@@ -104,6 +107,6 @@ test('halaman panel tidak memuat apa pun dari situs luar', function () {
         // Berkas CSS ikut dibaca, karena font dan gambar bisa dipanggil dari sana.
         $isi .= implode('', array_map(file_get_contents(...), $css));
         preg_match_all('~(?:\b(?:src|srcset|href|action)\s*=\s*["\']?|url\(\s*["\']?|@import\s+["\']?)((?:https?:)?//[^/"\'\s)]+)~i', $isi, $alamat);
-        expect(array_diff($alamat[1], ['http://localhost']))->toBe([], $halaman);
+        expect(array_diff($alamat[1], [$asal]))->toBe([], $halaman);
     }
 });
