@@ -9,6 +9,7 @@ use App\Modules\Organization\Contracts\AssignmentSnapshot;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Contracts\EmployeeAssignments;
 use App\Modules\Organization\Contracts\PositionGrades;
+use App\Modules\Organization\Enums\ManagerOption;
 use App\Modules\Organization\Exceptions\AssignmentRangeUnconfirmed;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Exceptions\MasterDataRejected;
@@ -21,6 +22,7 @@ use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Models\Position;
 use App\Modules\Organization\Services\AssignmentRules;
 use App\Modules\Organization\Services\EffectiveDate;
+use App\Modules\Organization\Services\ManagerChain;
 use App\Modules\Organization\Services\MasterData;
 use DateTimeInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -30,8 +32,7 @@ use LogicException;
 
 /**
  * Mencatat penempatan karyawan mulai tanggal tertentu, sampai perubahan berikutnya. Tanggalnya boleh sudah lewat atau
- * belum tiba. Atasannya disalin dari baris yang digantikan. Alasan di perubahan berikutnya tidak diperiksa ulang.
- * Internal modul Organization.
+ * belum tiba. Alasan di perubahan berikutnya tidak diperiksa ulang. Internal modul Organization.
  */
 final readonly class SaveEmployeeAssignment
 {
@@ -44,12 +45,15 @@ final readonly class SaveEmployeeAssignment
      *                                      bila karyawannya belum punya penempatan.
      * @param  DateTimeInterface|null  $confirmedThrough  Hari terakhir berlaku yang sudah dikonfirmasi pengguna. Null
      *                                                    berarti tanpa batas akhir.
+     * @param  Employee|ManagerOption  $manager  Atasan yang dipilih harus bekerja pada $effectiveFrom. Yang tidak disentuh
+     *                                           disalin tanpa diperiksa, walau orangnya sudah keluar, supaya masih
+     *                                           terlihat siapa yang perlu digantikan.
      * @return AssignmentSnapshot Penempatan yang baru disimpan, beserta rentang tanggalnya.
      *
      * @throws AssignmentRangeUnconfirmed Rentang tanggalnya berbeda dari yang dikonfirmasi. Tidak ada yang tersimpan.
-     * @throws AssignmentRejected Datanya sudah usang, tidak ada yang berubah, atau tanggal, status, atau alasannya tidak sah.
+     * @throws AssignmentRejected Datanya sudah usang, tidak ada yang berubah, atau tanggal, status, alasan, atau atasannya tidak sah.
      * @throws MasterDataRejected Unit atau penandanya nonaktif, atau cabangnya milik badan hukum lain.
-     * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00.
+     * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00, atau karyawan yang dipilih sebagai atasan tidak ada.
      */
     public function handle(
         Employee $employee,
@@ -63,12 +67,13 @@ final readonly class SaveEmployeeAssignment
         User $recorder,
         ?int $seenAssignmentId,
         ?DateTimeInterface $confirmedThrough,
+        Employee|ManagerOption $manager = ManagerOption::Unchanged,
     ): AssignmentSnapshot {
         $day = EffectiveDate::day($effectiveFrom);
         $confirmedDay = $confirmedThrough === null ? null : EffectiveDate::day($confirmedThrough);
 
         try {
-            return DB::transaction(function () use ($employee, $effectiveFrom, $day, $status, $legalEntity, $branch, $department, $position, $reason, $recorder, $seenAssignmentId, $confirmedDay): AssignmentSnapshot {
+            return DB::transaction(function () use ($employee, $effectiveFrom, $day, $status, $legalEntity, $branch, $department, $position, $reason, $recorder, $seenAssignmentId, $confirmedDay, $manager): AssignmentSnapshot {
                 // Harus perintah pertama, supaya semua yang dibaca sesudahnya sudah memuat perubahan orang sebelumnya.
                 // Seluruh tabelnya, bukan satu karyawan, karena lingkaran atasan melibatkan banyak orang. Pembaca tidak menunggu.
                 DB::statement('LOCK TABLE employee_assignments IN SHARE ROW EXCLUSIVE MODE');
@@ -88,13 +93,23 @@ final readonly class SaveEmployeeAssignment
                 AssignmentRules::checkStatus($status, $currentReason->code, $replaced, $next);
                 MasterData::requireActiveUnit($legalEntity, $branch, $department, $position);
 
+                if ($manager instanceof Employee) {
+                    $this->checkManager($manager, $employee, $effectiveFrom);
+                }
+
                 $change = (new EmployeeAssignment)->forceFill([
                     'employee_id' => $employee->id, 'effective_from' => $day, 'status' => $status,
                     'legal_entity_id' => $legalEntity->id, 'branch_id' => $branch->id, 'department_id' => $department->id, 'position_id' => $position->id,
-                    'manager_id' => $replaced?->manager_id, 'reason_id' => $currentReason->id, 'recorder_id' => $recorder->id,
+                    'manager_id' => match ($manager) {
+                        ManagerOption::Unchanged => $replaced?->manager_id, ManagerOption::None => null, default => $manager->id,
+                    },
+                    'reason_id' => $currentReason->id, 'recorder_id' => $recorder->id,
                 ]);
 
-                if ($replaced?->status === $status && $change->only(self::UNIT) === $replaced->only(self::UNIT)) {
+                $placementChanged = $replaced?->status !== $status || $change->only(self::UNIT) !== $replaced->only(self::UNIT);
+                $managerChanged = $change->manager_id !== $replaced?->manager_id;
+
+                if (! $placementChanged && ! $managerChanged) {
                     throw new AssignmentRejected('Tidak ada yang berubah dari penempatan sebelumnya.');
                 }
 
@@ -106,7 +121,7 @@ final readonly class SaveEmployeeAssignment
                     throw new AssignmentRejected('Jabatan ini belum punya golongan pada tanggal ini. Pilih tanggal lain, atau lengkapi golongan jabatannya.');
                 }
 
-                AssignmentRules::checkReason($currentReason->code, $replaced?->legal_entity_id !== $legalEntity->id, $grades[$oldPositionId], $grades[$position->id]);
+                AssignmentRules::checkReason($currentReason->code, ! $placementChanged, $replaced?->legal_entity_id !== $legalEntity->id, $grades[$oldPositionId], $grades[$position->id]);
 
                 $through = $next?->effective_from->subDay();
 
@@ -115,6 +130,7 @@ final readonly class SaveEmployeeAssignment
                 }
 
                 $change->save();
+                ManagerChain::requireNoLoop($employee->id);
 
                 return $this->assignments->on($employee->id, $effectiveFrom) ?? throw new LogicException('Penempatan yang baru disimpan tidak terbaca.');
             });
@@ -122,6 +138,18 @@ final readonly class SaveEmployeeAssignment
             throw $exception->index === 'employee_assignments_employee_id_effective_from_unique'
                 ? new AssignmentRejected('Penempatan karyawan ini sudah diubah pada tanggal yang sama. Koreksi perubahan yang sudah ada.')
                 : $exception;
+        }
+    }
+
+    /** @throws AssignmentRejected */
+    private function checkManager(Employee $manager, Employee $employee, DateTimeInterface $effectiveFrom): void
+    {
+        if ($manager->id === $employee->id) {
+            throw new AssignmentRejected('Karyawan tidak bisa menjadi atasannya sendiri. Pilih orang lain.');
+        }
+
+        if ($this->assignments->on($manager->id, $effectiveFrom) === null) {
+            throw new AssignmentRejected('Atasan yang dipilih tidak bekerja pada tanggal ini. Pilih orang lain, atau tanggal lain.');
         }
     }
 

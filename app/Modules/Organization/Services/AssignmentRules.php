@@ -15,8 +15,7 @@ final class AssignmentRules
 {
     /** Alasan yang tidak bisa dipilih di perubahan biasa, karena syaratnya berbeda. */
     private const array SEPARATE = [
-        AssignmentReasonCode::ManagerChange, AssignmentReasonCode::DataCorrection,
-        AssignmentReasonCode::TemporaryAssignment, AssignmentReasonCode::TemporaryAssignmentEnd,
+        AssignmentReasonCode::DataCorrection, AssignmentReasonCode::TemporaryAssignment, AssignmentReasonCode::TemporaryAssignmentEnd,
     ];
 
     /**
@@ -33,7 +32,7 @@ final class AssignmentRules
 
         $message = match (true) {
             in_array($status, [AssignmentStatus::Exited, AssignmentStatus::DidNotJoin], true) => 'Keluar dan batal bergabung dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
-            in_array($reason, self::SEPARATE, true) => 'Ganti atasan, koreksi data, dan penugasan sementara dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
+            in_array($reason, self::SEPARATE, true) => 'Koreksi data dan penugasan sementara dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
             $replaced === null && ! ($status === AssignmentStatus::Onboarding && $initial) => 'Penempatan pertama harus berstatus onboarding dengan alasan penempatan awal.',
             $replaced?->status === AssignmentStatus::Active && $status === AssignmentStatus::Onboarding => 'Karyawan yang sudah aktif tidak bisa kembali ke onboarding.',
             $joining && ! $initial => 'Perubahan dari onboarding ke aktif memakai alasan penempatan awal.',
@@ -54,17 +53,20 @@ final class AssignmentRules
      * sebagai promosi atau demosi.
      *
      * @param  AssignmentReasonCode|null  $reason  Null untuk alasan buatan HR, yang tidak punya syarat.
+     * @param  bool  $onlyManagerChanged  Status dan unitnya sama dengan penempatan yang digantikan.
      * @param  PositionGradeEntry|null  $oldGrade  Null bila golongan jabatan semula belum berlaku pada tanggal itu.
      *
      * @throws AssignmentRejected
      */
-    public static function checkReason(?AssignmentReasonCode $reason, bool $legalEntityChanged, ?PositionGradeEntry $oldGrade, PositionGradeEntry $newGrade): void
+    public static function checkReason(?AssignmentReasonCode $reason, bool $onlyManagerChanged, bool $legalEntityChanged, ?PositionGradeEntry $oldGrade, PositionGradeEntry $newGrade): void
     {
         $graded = in_array($reason, [AssignmentReasonCode::Promotion, AssignmentReasonCode::Demotion, AssignmentReasonCode::Transfer], true);
         // Positif berarti golongannya naik.
         $change = $newGrade->rank <=> $oldGrade?->rank;
 
         $message = match (true) {
+            $reason === AssignmentReasonCode::ManagerChange && ! $onlyManagerChanged => 'Alasan ganti atasan hanya untuk perubahan yang hanya mengganti atasannya. Pilih alasan lain.',
+            $reason === AssignmentReasonCode::Transfer && $onlyManagerChanged => 'Hanya atasannya yang berubah, jadi ini bukan mutasi. Pakai alasan ganti atasan.',
             $graded && $oldGrade === null => 'Golongan jabatan semula belum berlaku pada tanggal ini, jadi alasannya tidak bisa diperiksa. Lengkapi golongannya lebih dulu.',
             $reason === AssignmentReasonCode::Promotion && $change <= 0 => 'Promosi harus ke jabatan dengan golongan yang lebih tinggi.',
             $reason === AssignmentReasonCode::Demotion && $change >= 0 => 'Demosi harus ke jabatan dengan golongan yang lebih rendah.',

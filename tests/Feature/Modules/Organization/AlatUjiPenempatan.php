@@ -7,8 +7,10 @@ use App\Modules\Organization\Actions\SaveEmployeeAssignment;
 use App\Modules\Organization\Contracts\AssignmentSnapshot;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Enums\AssignmentReasonCode;
+use App\Modules\Organization\Enums\ManagerOption;
 use App\Modules\Organization\Models\AssignmentReason;
 use App\Modules\Organization\Models\Branch;
+use App\Modules\Organization\Models\Department;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Models\EmployeeAssignment;
 use App\Modules\Organization\Models\JobGrade;
@@ -92,6 +94,27 @@ final class AlatUjiPenempatan
     public static function simpan(Employee $orang, string $tanggal, array $isi): AssignmentSnapshot
     {
         return app(SaveEmployeeAssignment::class)->handle(...self::isian($orang, $tanggal, $isi));
+    }
+
+    /**
+     * Mengganti atasannya saja, dengan alasan ganti atasan. Status dan unitnya sama dengan yang berlaku pada tanggal itu.
+     *
+     * @param  array<string, mixed>  $isi  Sama dengan isian().
+     */
+    public static function gantiAtasan(Employee $orang, Employee|ManagerOption $atasan, string $tanggal, array $isi = []): AssignmentSnapshot
+    {
+        $baris = self::berlaku($orang)->where('effective_from', '<=', $tanggal)->get()->last();
+
+        return self::simpan($orang, $tanggal, [
+            'status' => $baris->status,
+            'legalEntity' => LegalEntity::query()->findOrFail($baris->legal_entity_id),
+            'branch' => Branch::query()->findOrFail($baris->branch_id),
+            'department' => Department::query()->findOrFail($baris->department_id),
+            'position' => Position::query()->findOrFail($baris->position_id),
+            'reason' => self::alasan(AssignmentReasonCode::ManagerChange),
+            'manager' => $atasan,
+            ...$isi,
+        ]);
     }
 
     /** @return Builder<EmployeeAssignment> Baris yang tidak dibatalkan, dari tanggal terlama. */

@@ -19,7 +19,8 @@ const PESAN_UJI_STATUS = [
     'kembali' => 'Karyawan yang sudah aktif tidak bisa kembali ke onboarding.',
     'keluar' => 'Keluar dan batal bergabung dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
     'sudah keluar' => 'Karyawan ini sudah keluar atau batal bergabung pada tanggal ini.',
-    'jalan lain' => 'Ganti atasan, koreksi data, dan penugasan sementara dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
+    'ganti atasan' => 'Alasan ganti atasan hanya untuk perubahan yang hanya mengganti atasannya. Pilih alasan lain.',
+    'jalan lain' => 'Koreksi data dan penugasan sementara dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
 ];
 
 beforeEach(function () {
@@ -71,9 +72,13 @@ it('menjadi aktif tanpa mengubah unitnya', function () {
 
 it('menolak alasan yang punya prosesnya sendiri', function (AssignmentReasonCode $kode, string $sebelumnya, string $status) {
     ($this->tulis)('2026-01-01', AssignmentStatus::from($sebelumnya));
+    // Ganti atasan diterima di sini, tetapi di tes ini unitnya ikut berubah.
+    $pesan = match (true) {
+        $kode !== AssignmentReasonCode::ManagerChange => 'jalan lain', $sebelumnya !== $status => 'mulai aktif', default => 'ganti atasan',
+    };
 
     expect(fn () => ($this->simpan)('2026-02-01', AssignmentStatus::from($status), AlatUjiPenempatan::alasan($kode)))
-        ->toThrow(AssignmentRejected::class, PESAN_UJI_STATUS['jalan lain'])
+        ->toThrow(AssignmentRejected::class, PESAN_UJI_STATUS[$pesan])
         ->and(AlatUjiPenempatan::riwayat($this->orang))->toBe(["2026-01-01 {$sebelumnya}"]);
 })->with([AssignmentReasonCode::ManagerChange, AssignmentReasonCode::DataCorrection, AssignmentReasonCode::TemporaryAssignment, AssignmentReasonCode::TemporaryAssignmentEnd])
     ->with([['active', 'active'], ['onboarding', 'onboarding'], ['onboarding', 'active']]);
