@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Modules\Core\Modules\ModuleFinder;
+use App\Modules\Core\Modules\ModulePanel;
+use Filament\Panel;
 use Illuminate\Contracts\Console\Kernel as KernelContract;
 use Illuminate\Foundation\Console\Kernel;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider;
@@ -24,6 +26,13 @@ final class ModuleServiceProvider extends ServiceProvider
             yield app_path('Listeners');
             yield from $this->app->make(ModuleFinder::class)->listenerPaths();
         }));
+
+        // Berjalan saat AdminPanelProvider memanggil `id()`, jadi panel lain tidak ikut terisi.
+        Panel::configureUsing(function (Panel $panel): void {
+            if ($panel->getId() === 'admin') {
+                $this->app->make(ModulePanel::class)->addTo($panel);
+            }
+        });
 
         // Kernel konsol tidak dibuat di permintaan web, jadi folder modul tidak dipindai di sana. Pemindaian
         // tidak menunggu boot(), karena env:encrypt dan env:decrypt berjalan tanpa melewatinya.
