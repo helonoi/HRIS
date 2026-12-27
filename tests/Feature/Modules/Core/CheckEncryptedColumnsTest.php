@@ -145,7 +145,7 @@ it('berhenti sebelum membaca atau mengubah apa pun bila kuncinya salah', functio
 
     expect($kode)->toBe(1)->and($kueri)->toBe(0)
         ->and(DB::table('employees')->get()->all())->toEqual($semula);
-})->with(['data-pribadi:periksa'])->with([
+})->with(['data-pribadi:periksa', 'data-pribadi:enkripsi-ulang'])->with([
     'kosong' => [['key' => ''], 'PII_KEY kosong'],
     'rusak' => [['key' => 'base64:rusak'], 'PII_KEY salah bentuk'],
     'kunci lama rusak' => [['previous_keys' => 'rusak'], 'PII_PREVIOUS_KEYS urutan ke-1 salah bentuk'],

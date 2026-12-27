@@ -6,6 +6,7 @@ use App\Modules\Core\Encryption\EncryptedModels;
 use App\Modules\Core\Encryption\PiiCipher;
 use App\Modules\Organization\Models\Employee;
 use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -88,5 +89,37 @@ final class AlatUjiKunciKolom
         expect(array_filter([...$rahasia, ...self::rahasia()], fn (string $satu): bool => str_contains($terbaca, $satu)))->toBe([]);
 
         return [$kode, $keluaran];
+    }
+
+    /** Menjalankan $aksi tepat setelah kueri ke-$urutan yang diawali $awalan. */
+    public static function sela(string $awalan, int $urutan, Closure $aksi): void
+    {
+        $ke = 0;
+        DB::listen(function (QueryExecuted $kueri) use ($awalan, $urutan, $aksi, &$ke): void {
+            if (str_starts_with($kueri->sql, $awalan) && ++$ke === $urutan) {
+                $aksi();
+            }
+        });
+    }
+
+    /** Trigger yang membatalkan perubahan baris tertentu tanpa galat. Hilang bersama transaksi tes. */
+    public static function abaikanPerubahan(string $tabel, string $syarat): void
+    {
+        DB::statement("create function uji_kunci_abaikan() returns trigger language plpgsql as 'begin return null; end'");
+        DB::statement("create trigger uji_kunci_abaikan before update on {$tabel} for each row when ({$syarat}) execute function uji_kunci_abaikan()");
+    }
+
+    /** Memutus koneksi database lewat koneksi lain, tepat sebelum kueri ke-$urutan yang diawali $awalan. */
+    public static function putuskanSebelum(string $awalan, int $urutan): void
+    {
+        config(['database.connections.pemutus' => config('database.connections.pgsql')]);
+        $proses = DB::scalar('select pg_backend_pid()');
+        $ke = 0;
+        DB::connection()->beforeExecuting(function (string $sql) use ($awalan, $urutan, $proses, &$ke): void {
+            if (str_starts_with($sql, $awalan) && ++$ke === $urutan) {
+                DB::connection('pemutus')->select('select pg_terminate_backend(?, 5000)', [$proses]);
+                DB::purge('pemutus');
+            }
+        });
     }
 }
