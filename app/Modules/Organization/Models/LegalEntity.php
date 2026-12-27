@@ -15,7 +15,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 /**
  * Badan hukum. Model jangkar: modul lain boleh membacanya, tetapi hanya modul Organization yang
- * menulisnya, lewat SaveLegalEntity dan SwitchMasterData.
+ * menulisnya, lewat SaveLegalEntity, SwitchMasterData, dan DeleteMasterData.
  */
 #[UseFactory(LegalEntityFactory::class)]
 #[UsePolicy(LegalEntityPolicy::class)]

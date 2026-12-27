@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Organization\Actions;
 
+use App\Modules\Organization\Exceptions\MasterDataRejected;
 use App\Modules\Organization\Exceptions\NameRejected;
 use App\Modules\Organization\Models\JobGrade;
 use App\Modules\Organization\Models\Position;
@@ -18,6 +19,7 @@ final readonly class CreatePosition
 
     /**
      * @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai.
+     * @throws MasterDataRejected Golongannya nonaktif.
      * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00.
      */
     public function handle(string $name, JobGrade $grade, DateTimeInterface $effectiveFrom): Position

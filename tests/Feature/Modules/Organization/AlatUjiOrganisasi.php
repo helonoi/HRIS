@@ -8,9 +8,11 @@ use App\Modules\Organization\Services\NameCleaner;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use stdClass;
@@ -152,6 +154,19 @@ final class AlatUjiOrganisasi
         $tabel = ['legal_entities', 'branches', 'departments', 'positions', 'job_grades', 'legal_entity_departments', 'legal_entity_positions', 'position_grades', 'audits'];
 
         return (string) json_encode(array_map(fn (string $nama) => DB::table($nama)->orderBy('id')->get(), $tabel));
+    }
+
+    /** Meniru tabel penempatan: merujuk cabang, dan penanda departemen dan jabatannya, lewat foreign key gabungan. */
+    public static function buatTabelPenempatan(): void
+    {
+        Schema::create('uji_penempatan', function (Blueprint $table) {
+            foreach (['branches' => ['branch_id', 'id'], 'legal_entity_departments' => ['department_id', 'department_id'], 'legal_entity_positions' => ['position_id', 'position_id']] as $induk => [$kolom, $rujukan]) {
+                $table->bigInteger($kolom)->nullable();
+                $table->foreign([$kolom, 'legal_entity_id'])->references([$rujukan, 'legal_entity_id'])->on($induk)->restrictOnDelete();
+            }
+
+            $table->bigInteger('legal_entity_id');
+        });
     }
 
     /**

@@ -15,9 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
- * Golongan sebuah jabatan mulai tanggal tertentu, sampai perubahan berikutnya. Tidak pernah diubah atau
- * dihapus, hanya dibatalkan satu kali lewat `voided_at`. Hanya ditulis lewat SetPositionGrade
- * dan CorrectPositionGrade. Internal modul Organization.
+ * Golongan sebuah jabatan mulai tanggal tertentu, sampai perubahan berikutnya. Tidak pernah diubah,
+ * hanya dibatalkan satu kali lewat `voided_at`, dan hanya dihapus bersama jabatannya. Hanya ditulis lewat
+ * SetPositionGrade, CorrectPositionGrade, dan DeleteMasterData. Internal modul Organization.
  */
 #[UseFactory(PositionGradeFactory::class)]
 #[UsePolicy(PositionGradePolicy::class)]
