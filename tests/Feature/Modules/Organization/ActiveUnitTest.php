@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Tests\Feature\Modules\Organization\AlatUjiPenempatan;
 
 /*
- * Unit yang boleh dipakai penempatan baru.
+ * Unit yang boleh dipakai penempatan baru. Kuncinya diuji di SaveEmployeeAssignmentConcurrencyTest.
  */
 
 beforeEach(function () {
