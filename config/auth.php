@@ -114,4 +114,18 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Lama Jawaban Login yang Gagal
+    |--------------------------------------------------------------------------
+    |
+    | Dalam mikrodetik. Laravel dan Filament menahan jawabannya sampai selama
+    | ini, supaya email yang terdaftar tidak ketahuan dari jawaban yang lebih
+    | lambat. Harus lebih lama daripada memeriksa satu password, yang bawaan
+    | Laravel (200 ms) hampir sama lamanya.
+    |
+    */
+
+    'timebox_duration' => 500_000,
+
 ];
