@@ -34,4 +34,24 @@ interface EmployeeAssignments
      * @throws InvalidArgumentException Salah satu karyawan tidak ada, atau tanggal membawa jam selain 00:00:00.
      */
     public function forMany(array $employeeIds, DateTimeInterface $date): array;
+
+    /**
+     * Bawahan langsung yang bekerja pada tanggal itu. Kosong bila atasannya sendiri tidak bekerja atau tidak ada, karena
+     * daftar ini dipakai untuk hak akses.
+     *
+     * @return list<int> Id karyawan, dari yang terkecil.
+     *
+     * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00.
+     */
+    public function directReportIds(int $managerId, DateTimeInterface $date): array;
+
+    /**
+     * Bawahan di semua jenjang, dengan aturan yang sama dan satu query. Rantainya berhenti di orang yang tidak bekerja,
+     * dan tetap selesai bila datanya melingkar. $managerId sendiri tidak pernah ada di hasilnya.
+     *
+     * @return list<int> Id karyawan, dari yang terkecil.
+     *
+     * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00.
+     */
+    public function allReportIds(int $managerId, DateTimeInterface $date): array;
 }
