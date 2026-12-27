@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -32,6 +33,7 @@ final class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->strictAuthorization()
             ->login(Login::class)
+            ->profile(EditProfile::class)
             // Filament memasang kewajiban ini di setiap halaman dan resource. Route yang ditambahkan sendiri lewat
             // `authenticatedRoutes()` tidak ikut terjaga.
             ->multiFactorAuthentication(

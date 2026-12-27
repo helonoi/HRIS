@@ -3,8 +3,8 @@
 Aplikasi HRIS dan payroll internal untuk satu perusahaan di Indonesia: data karyawan, kontrak,
 absensi lewat HP, cuti, lembur, penggajian (PPh 21, BPJS, THR), dan laporan kepatuhan.
 
-> **Status: fondasi.** Kerangka aplikasi Laravel sudah ada dan bisa dijalankan, tetapi belum ada
-> fitur HRIS.
+> **Status: fondasi.** Aplikasinya sudah bisa dijalankan, dan panel admin sudah punya login dua
+> langkah. Halaman HRIS belum ada.
 
 Kode di repo ini bisa dilihat publik, tetapi **bukan open source**. Tidak ada lisensi yang
 mengizinkan pihak lain memakai, menyalin, atau mendistribusikannya.
@@ -42,7 +42,7 @@ Celah keamanan dilaporkan secara privat, bukan lewat issue. Caranya ada di
 
 | Path | Isi |
 | --- | --- |
-| `app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/` | Aplikasi Laravel 13. Kode tiap modul ada di `app/Modules/`; yang sudah ada baru `Core`, berisi layanan bersama |
+| `app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/` | Aplikasi Laravel 13. Kode tiap modul ada di `app/Modules/`; yang sudah ada `Core` (layanan bersama) dan `Organization` (struktur organisasi dan karyawan). Bagian panel admin yang dipakai bersama ada di `app/Filament/` |
 | `tests/` | Tes aplikasi (Pest). Berjalan di PostgreSQL, bukan SQLite |
 | `composer.json`, `composer.lock` | Daftar paket PHP dan versi yang dikunci |
 | `phpstan.neon`, `pint.json`, `phpunit.xml` | Pengaturan Larastan (level 6), Pint, dan tes |
@@ -76,10 +76,10 @@ git config core.hooksPath scripts/git-hooks
 
 ## Menjalankan aplikasi di komputer sendiri
 
-Butuh PHP 8.5 (ekstensi `pdo_pgsql`, `sodium`, `intl`, `bcmath`, `zip`, `mbstring`), Composer 2,
-PostgreSQL 18, dan Redis 8. Tes juga butuh ekstensi `pgsql`. Cara paling mudah untuk PostgreSQL dan
-Redis adalah Docker. Nama pengguna dan password di bawah hanya untuk kontainer lokal dan sama dengan
-`.env.example`.
+Butuh PHP 8.5 (ekstensi `pdo_pgsql`, `sodium`, `intl`, `bcmath`, `zip`, `mbstring`, `dom`,
+`xmlreader`, `fileinfo`, `iconv`), Composer 2, PostgreSQL 18, dan Redis 8. Tes juga butuh ekstensi
+`pgsql`. Cara paling mudah untuk PostgreSQL dan Redis adalah Docker. Nama pengguna dan password di
+bawah hanya untuk kontainer lokal dan sama dengan `.env.example`.
 
 Jalankan PostgreSQL dan Redis:
 
@@ -120,6 +120,37 @@ php artisan migrate
 ```bash
 php artisan serve
 ```
+
+## Masuk ke panel admin
+
+Panel admin ada di `/admin`. Tidak ada pendaftaran mandiri, jadi pengguna pertama dibuat lewat
+perintah ini:
+
+```bash
+php artisan make:filament-user
+```
+
+Ketik password saat diminta. Jangan memakai `--password`, karena isinya tersimpan di riwayat
+terminal. Perintah ini tidak memeriksa panjang password, jadi pakai minimal 8 karakter.
+
+Segera login setelah akun dibuat. Selama login dua langkah belum dipasang, siapa pun yang tahu
+passwordnya bisa memasangnya lebih dulu.
+
+1. Login dengan email dan password. Halaman pemasangan login dua langkah terbuka sendiri.
+2. Tekan "Aktifkan", lalu pindai kode QR dengan aplikasi authenticator di HP.
+3. Isi kode 6 digit dan password.
+4. Simpan delapan kode pemulihan di tempat aman. Masing-masing hanya berlaku sekali, dan dipakai bila
+   HP hilang.
+
+Kode diminta setiap kali login. Password dan kode pemulihan diganti di halaman profil.
+
+Dua syarat di server:
+
+- **Jam tersinkron.** Kode hanya diterima sekitar 30 detik sebelum dan sesudah waktunya. Periksa
+  dengan `timedatectl`; "System clock synchronized" harus "yes".
+- **`composer install` tanpa `--no-scripts`.** CSS, JavaScript, dan font panel dibuat oleh skrip itu.
+  Tanpa skrip itu, halaman login tampil tanpa gaya dan tidak bisa dipakai. Skrip yang sama menghapus
+  cache config, rute, dan view, jadi buat cache itu sesudahnya.
 
 ## Alamat reverse proxy di server
 
