@@ -85,6 +85,8 @@ it('tidak pernah menampilkan data resource tanpa policy', function () {
     $browser = new PeramburUji($this)->masuk(User::factory()->withAppAuthentication()->create());
     expect(AlatUjiPanelModul::resourceTanpaPolicy())->toBe([]);
 
+    // Seperti di server. Dengan mode debug, halaman galatnya menampilkan potongan kode tes ini, termasuk teks yang dicari.
+    config(['app.debug' => false]);
     // Sama dengan policy yang belum dibuat: Laravel mencarinya, dan tidak menemukan apa pun.
     Gate::guessPolicyNamesUsing(fn () => []);
     $respons = $browser->buka('/admin/contoh')->assertInternalServerError()->assertDontSee('Baris contoh karangan');
