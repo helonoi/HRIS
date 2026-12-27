@@ -19,6 +19,7 @@ use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Models\EmployeeAssignment;
 use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Models\Position;
+use App\Modules\Organization\Services\AssignmentRules;
 use App\Modules\Organization\Services\EffectiveDate;
 use App\Modules\Organization\Services\MasterData;
 use DateTimeInterface;
@@ -29,7 +30,8 @@ use LogicException;
 
 /**
  * Mencatat penempatan karyawan mulai tanggal tertentu, sampai perubahan berikutnya. Tanggalnya boleh sudah lewat atau
- * belum tiba. Atasannya disalin dari baris yang digantikan. Internal modul Organization.
+ * belum tiba. Atasannya disalin dari baris yang digantikan. Alasan di perubahan berikutnya tidak diperiksa ulang.
+ * Internal modul Organization.
  */
 final readonly class SaveEmployeeAssignment
 {
@@ -45,7 +47,7 @@ final readonly class SaveEmployeeAssignment
      * @return AssignmentSnapshot Penempatan yang baru disimpan, beserta rentang tanggalnya.
      *
      * @throws AssignmentRangeUnconfirmed Rentang tanggalnya berbeda dari yang dikonfirmasi. Tidak ada yang tersimpan.
-     * @throws AssignmentRejected Datanya sudah usang, tidak ada yang berubah, atau tanggal atau alasannya tidak sah.
+     * @throws AssignmentRejected Datanya sudah usang, tidak ada yang berubah, atau tanggal, status, atau alasannya tidak sah.
      * @throws MasterDataRejected Unit atau penandanya nonaktif, atau cabangnya milik badan hukum lain.
      * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00.
      */
@@ -83,6 +85,7 @@ final readonly class SaveEmployeeAssignment
                     throw new AssignmentRejected('Alasan ini nonaktif atau sudah dihapus. Pilih alasan lain.');
                 }
 
+                AssignmentRules::checkStatus($status, $currentReason->code, $replaced, $next);
                 MasterData::requireActiveUnit($legalEntity, $branch, $department, $position);
 
                 $change = (new EmployeeAssignment)->forceFill([
@@ -95,9 +98,15 @@ final readonly class SaveEmployeeAssignment
                     throw new AssignmentRejected('Tidak ada yang berubah dari penempatan sebelumnya.');
                 }
 
-                if ($this->positionGrades->gradeFor($position->id, $effectiveFrom) === null) {
+                // Selama penugasan sementara, golongannya mengikuti jabatan asli.
+                $oldPositionId = $replaced->original_position_id ?? $replaced->position_id ?? $position->id;
+                $grades = $this->positionGrades->gradesFor([$position->id, $oldPositionId], $effectiveFrom);
+
+                if ($grades[$position->id] === null) {
                     throw new AssignmentRejected('Jabatan ini belum punya golongan pada tanggal ini. Pilih tanggal lain, atau lengkapi golongan jabatannya.');
                 }
+
+                AssignmentRules::checkReason($currentReason->code, $replaced?->legal_entity_id !== $legalEntity->id, $grades[$oldPositionId], $grades[$position->id]);
 
                 $through = $next?->effective_from->subDay();
 
@@ -122,6 +131,7 @@ final readonly class SaveEmployeeAssignment
         $message = match (true) {
             $replaced === null && $next !== null => 'Tanggal ini sebelum penempatan pertama karyawan ini, yang mulai '
                 .$next->effective_from->translatedFormat('j F Y').'. Koreksi penempatan pertama itu.',
+            in_array($replaced?->status, [AssignmentStatus::Exited, AssignmentStatus::DidNotJoin], true) => 'Karyawan ini sudah keluar atau batal bergabung pada tanggal ini.',
             $replaced?->id !== $seenAssignmentId => 'Penempatan karyawan ini sudah berubah sejak halaman dibuka. Muat ulang halaman, lalu periksa lagi.',
             default => null,
         };

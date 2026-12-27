@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Organization\Services;
+
+use App\Modules\Organization\Contracts\AssignmentStatus;
+use App\Modules\Organization\Contracts\PositionGradeEntry;
+use App\Modules\Organization\Enums\AssignmentReasonCode;
+use App\Modules\Organization\Exceptions\AssignmentRejected;
+use App\Modules\Organization\Models\EmployeeAssignment;
+
+/** Aturan status dan alasan untuk perubahan penempatan biasa. Tidak membaca database. Internal modul Organization. */
+final class AssignmentRules
+{
+    /** Alasan yang tidak bisa dipilih di perubahan biasa, karena syaratnya berbeda. */
+    private const array SEPARATE = [
+        AssignmentReasonCode::ManagerChange, AssignmentReasonCode::DataCorrection,
+        AssignmentReasonCode::TemporaryAssignment, AssignmentReasonCode::TemporaryAssignmentEnd,
+    ];
+
+    /**
+     * @param  AssignmentReasonCode|null  $reason  Null untuk alasan buatan HR.
+     * @param  EmployeeAssignment|null  $replaced  Baris yang digantikan, yang masih bekerja. Null untuk penempatan pertama.
+     * @param  EmployeeAssignment|null  $next  Perubahan berikutnya yang sudah tercatat.
+     *
+     * @throws AssignmentRejected
+     */
+    public static function checkStatus(AssignmentStatus $status, ?AssignmentReasonCode $reason, ?EmployeeAssignment $replaced, ?EmployeeAssignment $next): void
+    {
+        $initial = $reason === AssignmentReasonCode::InitialPlacement;
+        $joining = $replaced?->status === AssignmentStatus::Onboarding && $status === AssignmentStatus::Active;
+
+        $message = match (true) {
+            in_array($status, [AssignmentStatus::Exited, AssignmentStatus::DidNotJoin], true) => 'Keluar dan batal bergabung dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
+            in_array($reason, self::SEPARATE, true) => 'Ganti atasan, koreksi data, dan penugasan sementara dicatat lewat prosesnya sendiri, bukan lewat perubahan penempatan.',
+            $replaced === null && ! ($status === AssignmentStatus::Onboarding && $initial) => 'Penempatan pertama harus berstatus onboarding dengan alasan penempatan awal.',
+            $replaced?->status === AssignmentStatus::Active && $status === AssignmentStatus::Onboarding => 'Karyawan yang sudah aktif tidak bisa kembali ke onboarding.',
+            $joining && ! $initial => 'Perubahan dari onboarding ke aktif memakai alasan penempatan awal.',
+            $replaced !== null && ! $joining && $initial => 'Alasan penempatan awal hanya untuk penempatan pertama dan perubahan dari onboarding ke aktif.',
+            // Tanpa ini, karyawannya menjadi aktif dua kali, atau kembali onboarding sesudah aktif.
+            $joining && $next !== null && $next->status !== AssignmentStatus::Exited => 'Menurut perubahan yang sudah tercatat mulai '
+                .$next->effective_from->translatedFormat('j F Y').', karyawan ini masih onboarding sampai sehari sebelumnya. Koreksi perubahan itu.',
+            default => null,
+        };
+
+        if ($message !== null) {
+            throw new AssignmentRejected($message);
+        }
+    }
+
+    /**
+     * Kedua golongan dibaca pada tanggal mulai perubahannya, supaya perubahan golongan jabatan itu sendiri tidak terbaca
+     * sebagai promosi atau demosi.
+     *
+     * @param  AssignmentReasonCode|null  $reason  Null untuk alasan buatan HR, yang tidak punya syarat.
+     * @param  PositionGradeEntry|null  $oldGrade  Null bila golongan jabatan semula belum berlaku pada tanggal itu.
+     *
+     * @throws AssignmentRejected
+     */
+    public static function checkReason(?AssignmentReasonCode $reason, bool $legalEntityChanged, ?PositionGradeEntry $oldGrade, PositionGradeEntry $newGrade): void
+    {
+        $graded = in_array($reason, [AssignmentReasonCode::Promotion, AssignmentReasonCode::Demotion, AssignmentReasonCode::Transfer], true);
+        // Positif berarti golongannya naik.
+        $change = $newGrade->rank <=> $oldGrade?->rank;
+
+        $message = match (true) {
+            $graded && $oldGrade === null => 'Golongan jabatan semula belum berlaku pada tanggal ini, jadi alasannya tidak bisa diperiksa. Lengkapi golongannya lebih dulu.',
+            $reason === AssignmentReasonCode::Promotion && $change <= 0 => 'Promosi harus ke jabatan dengan golongan yang lebih tinggi.',
+            $reason === AssignmentReasonCode::Demotion && $change >= 0 => 'Demosi harus ke jabatan dengan golongan yang lebih rendah.',
+            $reason === AssignmentReasonCode::Transfer && $change !== 0 => 'Mutasi harus ke jabatan dengan golongan yang sama. Pakai promosi atau demosi bila golongannya berubah.',
+            $reason === AssignmentReasonCode::LegalEntityChange && ! $legalEntityChanged => 'Pindah badan hukum harus ke badan hukum yang berbeda.',
+            default => null,
+        };
+
+        if ($message !== null) {
+            throw new AssignmentRejected($message);
+        }
+    }
+}
