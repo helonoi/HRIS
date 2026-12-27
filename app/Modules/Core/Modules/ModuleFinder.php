@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Modules;
 
+use Filament\Pages\Page;
+use Filament\Resources\Pages\Page as ResourcePage;
+use Filament\Resources\Resource;
+use Filament\Widgets\Widget;
 use Illuminate\Console\Command;
 use Illuminate\Support\Reflector;
 use PhpToken;
@@ -101,6 +105,68 @@ final readonly class ModuleFinder
         }
 
         return $handlers === [] ? 'tidak ada method public handle() atau __invoke()' : null;
+    }
+
+    /**
+     * Folder Filament/ tiap modul dan namespace-nya, untuk penemuan komponen Filament. Isinya diperiksa di sini,
+     * karena Filament melewati resource, halaman, dan widget yang salah letak tanpa pesan.
+     *
+     * @return array<string, string>
+     *
+     * @throws InvalidModule
+     */
+    public function filamentFolders(): array
+    {
+        $folders = [];
+
+        foreach (glob("{$this->path}/*/Filament", GLOB_ONLYDIR) ?: [] as $path) {
+            $folders[$path] = $this->namespace.'\\'.basename(dirname($path)).'\Filament';
+        }
+
+        foreach ($folders === [] ? [] : $this->classes('Filament') as $path => $class) {
+            $problem = (new ReflectionClass($class))->isInstantiable() ? $this->filamentProblem($class) : null;
+
+            if ($problem !== null) {
+                throw new InvalidModule($path, $class, $problem);
+            }
+        }
+
+        return $folders;
+    }
+
+    /**
+     * Alasan class ini tidak akan muncul di panel, atau null bila tidak ada masalah.
+     *
+     * @param  class-string  $class
+     */
+    private function filamentProblem(string $class): ?string
+    {
+        // <Modul>\Filament\<Folder>\...
+        $folder = explode('\\', substr($class, strlen($this->namespace) + 1))[2];
+
+        [$kind, $allowed] = match (true) {
+            is_subclass_of($class, Resource::class) => ['resource', ['Resources']],
+            is_subclass_of($class, ResourcePage::class) => ['halaman resource', ['Resources']],
+            is_subclass_of($class, Page::class) => ['halaman panel', ['Pages']],
+            // Widget milik resource tampil di halaman resource itu, bukan di dasbor.
+            is_subclass_of($class, Widget::class) => ['widget', ['Widgets', 'Resources']],
+            default => ['', []],
+        };
+
+        if ($kind !== '') {
+            return in_array($folder, $allowed, true) ? null
+                : "class itu {$kind}, yang tempatnya di Filament/".implode('/ atau Filament/', $allowed).'/';
+        }
+
+        // Resources/ juga berisi skema form, tabel, dan relation manager, jadi di sana yang dikenali namanya.
+        $parent = match (true) {
+            $folder === 'Pages' => Page::class,
+            $folder === 'Widgets' => Widget::class,
+            $folder === 'Resources' && str_ends_with($class, 'Resource') => Resource::class,
+            default => null,
+        };
+
+        return $parent === null ? null : "class itu bukan turunan {$parent}";
     }
 
     /**
