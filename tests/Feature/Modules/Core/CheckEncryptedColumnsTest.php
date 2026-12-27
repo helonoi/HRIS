@@ -117,7 +117,7 @@ it('tetap sukses, tetapi memperingatkan, bila hanya kunci lamanya yang masih dip
 
     expect($kode)->toBe(0)
         ->and($keluaran)->toContain('employees.nik: 1 cocok', '1 masih memakai kunci lama', 'PII_PREVIOUS_KEYS belum boleh dicabut')
-        ->not->toContain('bermasalah');
+        ->not->toContain('bermasalah')->not->toContain('hitung-ulang-index');
 });
 
 it('menemukan PII_INDEX_KEY yang diganti tanpa prosedur', function () {
@@ -128,7 +128,8 @@ it('menemukan PII_INDEX_KEY yang diganti tanpa prosedur', function () {
 
     expect($kode)->toBe(1)
         ->and($keluaran)->toContain('employees.nik: 0 cocok, 0 tidak terbuka, 0 salah format, 103 index tidak cocok',
-            'Id yang index tidak cocok di employees.nik: '.implode(', ', array_slice($id, 0, 100)).', dan 3 lagi (semuanya tampil dengan -v)')
+            'Id yang index tidak cocok di employees.nik: '.implode(', ', array_slice($id, 0, 100)).', dan 3 lagi (semuanya tampil dengan -v)',
+            'diperbaiki dengan data-pribadi:hitung-ulang-index')
         ->and(Alat::jalankan('data-pribadi:periksa -v')[1])->toContain(implode(', ', $id)."\n");
 });
 
@@ -145,7 +146,7 @@ it('berhenti sebelum membaca atau mengubah apa pun bila kuncinya salah', functio
 
     expect($kode)->toBe(1)->and($kueri)->toBe(0)
         ->and(DB::table('employees')->get()->all())->toEqual($semula);
-})->with(['data-pribadi:periksa', 'data-pribadi:enkripsi-ulang'])->with([
+})->with(['data-pribadi:periksa', 'data-pribadi:enkripsi-ulang', 'data-pribadi:hitung-ulang-index'])->with([
     'kosong' => [['key' => ''], 'PII_KEY kosong'],
     'rusak' => [['key' => 'base64:rusak'], 'PII_KEY salah bentuk'],
     'kunci lama rusak' => [['previous_keys' => 'rusak'], 'PII_PREVIOUS_KEYS urutan ke-1 salah bentuk'],
