@@ -15,9 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
- * Penanda bahwa sebuah departemen dipakai di sebuah badan hukum. Tidak dihapus, hanya dinonaktifkan, supaya
- * riwayat penempatan tetap sah. Hanya ditulis lewat MarkDepartment dan DeactivateDepartmentMark, bukan
- * attach(), yang tidak tercatat di audit. Internal modul Organization.
+ * Penanda bahwa sebuah departemen dipakai di sebuah badan hukum. Hanya dinonaktifkan, supaya riwayat
+ * penempatan tetap sah, kecuali departemennya dihapus. Hanya ditulis lewat MarkDepartment, DeactivateDepartmentMark, dan
+ * DeleteMasterData, bukan attach(), yang tidak tercatat di audit. Internal modul Organization.
  */
 #[UseFactory(LegalEntityDepartmentFactory::class)]
 #[UsePolicy(LegalEntityDepartmentPolicy::class)]

@@ -15,9 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
- * Penanda bahwa sebuah jabatan dipakai di sebuah badan hukum. Tidak dihapus, hanya dinonaktifkan, supaya
- * riwayat penempatan tetap sah. Hanya ditulis lewat MarkPosition dan DeactivatePositionMark, bukan
- * attach(), yang tidak tercatat di audit. Internal modul Organization.
+ * Penanda bahwa sebuah jabatan dipakai di sebuah badan hukum. Hanya dinonaktifkan, supaya riwayat
+ * penempatan tetap sah, kecuali jabatannya dihapus. Hanya ditulis lewat MarkPosition, DeactivatePositionMark, dan
+ * DeleteMasterData, bukan attach(), yang tidak tercatat di audit. Internal modul Organization.
  */
 #[UseFactory(LegalEntityPositionFactory::class)]
 #[UsePolicy(LegalEntityPositionPolicy::class)]
