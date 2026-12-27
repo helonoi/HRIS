@@ -242,8 +242,8 @@ it('mengizinkan semua cast bawaan Laravel kecuali yang terenkripsi, di-hash, ata
         return AuditMask::allowedColumns($model) === [];
     });
 
-    expect(array_values($ditolak))->toBe(['custom_datetime', 'encrypted', 'encrypted:array', 'encrypted:collection',
-        'encrypted:json', 'encrypted:object', 'hashed', 'immutable_custom_datetime']);
+    expect(array_values($ditolak))->toBe(['array', 'collection', 'custom_datetime', 'encrypted', 'encrypted:array', 'encrypted:collection',
+        'encrypted:json', 'encrypted:object', 'hashed', 'immutable_custom_datetime', 'json', 'json:unicode', 'object']);
 });
 
 it('menyamarkan kolom dengan cast yang tidak dikenal', function (string $cast) {
