@@ -109,6 +109,63 @@ it('menolak listener yang dilewati Laravel tanpa pesan', function (string $awala
     ],
 ]);
 
+it('menemukan folder Filament, dan menerima modul tanpa folder itu', function () {
+    $penemu = new ModuleFinder(FOLDER_MODUL_FIKTIF, 'Tests\Fixtures\ModulFiktif');
+
+    expect($penemu->filamentFolders())->toBe([
+        FOLDER_MODUL_FIKTIF.'/Contoh/Filament' => 'Tests\Fixtures\ModulFiktif\Contoh\Filament',
+        FOLDER_MODUL_FIKTIF.'/Penerima/Filament' => 'Tests\Fixtures\ModulFiktif\Penerima\Filament',
+    ])->and($this->penemu->filamentFolders())->toBe([]);
+});
+
+it('menolak class Filament dengan namespace yang salah', function (string $folder) {
+    mkdir("{$this->folder}/Cuti/Filament/{$folder}", recursive: true);
+    ($this->tulis)("Cuti/Filament/{$folder}/Cuti.php", 'namespace App\Modules\Leave\Filament; class Cuti {}');
+
+    expect(fn () => $this->penemu->filamentFolders())->toThrow(new InvalidModule(
+        "{$this->folder}/Cuti/Filament/{$folder}/Cuti.php", 'App\Modules\Cuti\Filament\\'.strtr($folder, '/', '\\').'\Cuti',
+        'isinya App\Modules\Leave\Filament\Cuti',
+    ));
+})->with(['Resources/Cuti/Pages', 'Pages', 'Widgets']);
+
+it('memeriksa letak dan induk class Filament', function (string $folder, string $class, ?string $masalah) {
+    // Nama acak, karena class yang sudah dimuat tidak bisa dimuat ulang.
+    $nama = 'X'.bin2hex(random_bytes(8)).'Resource';
+    mkdir("{$this->folder}/Cuti/Filament/{$folder}", recursive: true);
+    $file = rtrim("{$this->folder}/Cuti/Filament/{$folder}", '/')."/{$nama}.php";
+    $namespace = rtrim('App\Modules\Cuti\Filament\\'.strtr($folder, '/', '\\'), '\\');
+    ($this->tulis)("Cuti/Filament/{$folder}/{$nama}.php", "namespace {$namespace}; ".sprintf($class, $nama).' {}');
+    require $file;
+
+    $masalah === null
+        ? expect($this->penemu->filamentFolders())->toHaveCount(1)
+        : expect(fn () => $this->penemu->filamentFolders())->toThrow(new InvalidModule($file, "{$namespace}\\{$nama}", $masalah));
+})->with([
+    'resource di Pages' => ['Pages', 'class %s extends \Filament\Resources\Resource', 'class itu resource, yang tempatnya di Filament/Resources/'],
+    'resource langsung di Filament' => ['', 'class %s extends \Filament\Resources\Resource', 'class itu resource, yang tempatnya di Filament/Resources/'],
+    'huruf nama folder salah' => ['resources', 'class %s extends \Filament\Resources\Resource', 'class itu resource, yang tempatnya di Filament/Resources/'],
+    'halaman resource di Pages' => ['Pages', 'class %s extends \Filament\Resources\Pages\Page', 'class itu halaman resource, yang tempatnya di Filament/Resources/'],
+    'halaman panel di folder resource' => ['Resources/Cuti/Pages', 'class %s extends \Filament\Pages\Page', 'class itu halaman panel, yang tempatnya di Filament/Pages/'],
+    'widget di Pages' => ['Pages', 'class %s extends \Filament\Widgets\Widget', 'class itu widget, yang tempatnya di Filament/Widgets/ atau Filament/Resources/'],
+    'resource tanpa induk' => ['Resources', 'class %s', 'class itu bukan turunan Filament\Resources\Resource'],
+    'halaman tanpa induk' => ['Pages', 'class %s', 'class itu bukan turunan Filament\Pages\Page'],
+    'widget tanpa induk' => ['Widgets', 'class %s', 'class itu bukan turunan Filament\Widgets\Widget'],
+    'class abstrak' => ['Pages', 'abstract class %s', null],
+    'trait' => ['Widgets', 'trait %s', null],
+    'halaman resource di foldernya' => ['Resources/Cuti/Pages', 'class %s extends \Filament\Resources\Pages\Page', null],
+    'widget milik resource' => ['Resources/Cuti/Widgets', 'class %s extends \Filament\Widgets\Widget', null],
+    'class bantu di folder lain' => ['Exports', 'class %s', null],
+]);
+
+it('menerima class bantu di folder resource', function () {
+    $nama = 'Tabel'.bin2hex(random_bytes(8));
+    mkdir("{$this->folder}/Cuti/Filament/Resources/Cuti/Tables", recursive: true);
+    ($this->tulis)("Cuti/Filament/Resources/Cuti/Tables/{$nama}.php", "namespace App\Modules\Cuti\Filament\Resources\Cuti\Tables; class {$nama} {}");
+    require "{$this->folder}/Cuti/Filament/Resources/Cuti/Tables/{$nama}.php";
+
+    expect($this->penemu->filamentFolders())->toHaveCount(1);
+});
+
 it('menolak folder modul yang tidak ada', function () {
     expect(fn () => (new ModuleFinder("{$this->folder}/tidak-ada", 'App\Modules'))->commands())->toThrow('tidak-ada');
 });
