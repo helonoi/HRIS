@@ -11,6 +11,7 @@ use App\Modules\Organization\Models\Branch;
 use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Services\MasterData;
 use App\Modules\Organization\Services\NameCleaner;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +20,7 @@ final readonly class SaveBranch
 {
     /**
      * @throws NameRejected Nama ditolak NameCleaner atau sudah dipakai di badan hukum yang sama.
-     * @throws MasterDataRejected Cabang baru atau cabang pindahan memilih badan hukum nonaktif.
+     * @throws MasterDataRejected Cabang baru atau cabang pindahan memilih badan hukum nonaktif, atau cabang pindahannya sudah dipakai penempatan.
      */
     public function handle(LegalEntity $legalEntity, string $name, BranchTimeZone $timeZone, Branch $branch = new Branch): Branch
     {
@@ -40,6 +41,11 @@ final readonly class SaveBranch
             // Tidak diperiksa sebelum menyimpan, karena orang lain bisa memakai nama itu di antaranya.
             throw $exception->index === 'branches_legal_entity_id_name_unique'
                 ? new NameRejected('Nama cabang ini sudah dipakai di badan hukum yang sama.')
+                : $exception;
+        } catch (QueryException $exception) {
+            // Penempatan merujuk cabang bersama badan hukumnya. Baris yang sudah dibatalkan pun tetap merujuknya.
+            throw $exception->getCode() === '23503' && str_contains($exception->getMessage(), 'constraint "employee_assignments_branch_id_foreign"')
+                ? new MasterDataRejected('Cabang ini sudah dipakai di penempatan karyawan, jadi tidak bisa dipindah ke badan hukum lain. Buat cabang baru di sana.')
                 : $exception;
         }
 
