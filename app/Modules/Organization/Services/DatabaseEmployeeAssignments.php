@@ -64,6 +64,43 @@ final readonly class DatabaseEmployeeAssignments implements EmployeeAssignments
         return $missing === [] ? $snapshots : throw new InvalidArgumentException('Karyawan tidak ada: '.implode(', ', $missing));
     }
 
+    public function directReportIds(int $managerId, DateTimeInterface $date): array
+    {
+        $day = EffectiveDate::day($date);
+
+        return $this->reportsOf($this->workingManager($managerId, $day), 'employees.id', $day)
+            ->orderBy('own.employee_id')->pluck('own.employee_id')->all();
+    }
+
+    public function allReportIds(int $managerId, DateTimeInterface $date): array
+    {
+        $day = EffectiveDate::day($date);
+        $manager = $this->workingManager($managerId, $day)->select('employees.id');
+        $reports = $this->reportsOf(DB::table('reports'), 'reports.employee_id', $day)->select('own.employee_id');
+
+        // UNION, bukan UNION ALL: orang yang sudah ditemukan tidak ditelusuri lagi, jadi lingkaran pun berhenti.
+        $rows = DB::select("with recursive reports (employee_id) as ({$manager->toSql()} union {$reports->toSql()})
+            select employee_id from reports where employee_id <> ? order by employee_id",
+            [...$manager->getBindings(), ...$reports->getBindings(), $managerId]);
+
+        return array_column($rows, 'employee_id');
+    }
+
+    /** Satu baris `employees` bila orang itu bekerja pada hari itu, atau kosong. */
+    private function workingManager(int $managerId, string $day): Builder
+    {
+        return DB::table('employees')->joinLateral($this->working('employees.id', $day), 'manager')->where('employees.id', $managerId);
+    }
+
+    /** Menambahkan baris `own`: penempatan bawahan langsung dari orang di $managerColumn yang berlaku pada hari itu. */
+    private function reportsOf(Builder $managers, string $managerColumn, string $day): Builder
+    {
+        return $managers->join('employee_assignments as own', 'own.manager_id', $managerColumn)
+            // Sudah dijamin baris di bawahnya. Ditulis supaya index manager_id, yang hanya memuat baris berlaku, terpakai.
+            ->whereNull('own.voided_at')
+            ->where('own.id', $this->working('own.employee_id', $day)->select('id'));
+    }
+
     /** Baris penempatan yang berlaku pada hari itu untuk karyawan di $employeeColumn. Kosong bila ia tidak bekerja. */
     private function working(string $employeeColumn, string $day): Builder
     {
