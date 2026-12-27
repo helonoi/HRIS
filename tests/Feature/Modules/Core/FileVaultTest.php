@@ -133,7 +133,7 @@ it('tidak meninggalkan apa pun bila gagal', function (Closure $siapkan, string $
 })->with([
     'kunci salah' => [fn () => config(['filesystems.encryption.key' => 'rusak']), FileCipherFailed::class, 'FILES_KEY'],
     'database menolak' => [function () {
-        $this->pengunggah = User::factory()->create(['id' => NIK_UJI_VAULT]);
+        $this->pengunggah = User::factory()->createQuietly(['id' => NIK_UJI_VAULT]);
     }, QueryException::class, 'files_uploader_id_check'],
     'listener membatalkan' => [function () {
         File::creating(fn (): bool => false);

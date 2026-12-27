@@ -89,7 +89,7 @@ beforeEach(function () {
 afterEach(fn () => Berkas::deleteDirectory($this->folder));
 
 it('membuat semua berkas terbuka tanpa kunci lama, tanpa menyentuh isi dan kolom lain', function () {
-    $pengunggah = User::factory()->create();
+    $pengunggah = User::factory()->createQuietly();
     $simpan = function (string $kunci, string $isi) use ($pengunggah): File {
         pasangKunciUjiBungkus($kunci);
         file_put_contents("{$this->folder}/sumber", "%PDF-1.7\n{$isi}\n%%EOF\n");

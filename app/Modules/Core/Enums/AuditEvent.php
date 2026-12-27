@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Core\Enums;
+
+/**
+ * Nama kejadian di `audits.event`, selain yang ditulis AuditsSafely sendiri: `created`, `updated`,
+ * `deleted`, `restored`, `attach`, `detach`, dan `sync`. Catatan lama tidak bisa diubah, jadi nilai yang
+ * sudah dipakai tidak boleh diganti. Kejadian baru ditambahkan di sini.
+ */
+enum AuditEvent: string
+{
+    case PasswordChanged = 'password_diganti';
+
+    /** Password yang sama di-hash ulang saat login, karena pengaturan hash berubah. */
+    case PasswordRehashed = 'password_dihash_ulang';
+
+    /** Juga saat rahasia yang sudah terpasang diganti dengan yang baru. */
+    case AppAuthenticationInstalled = 'login_dua_langkah_dipasang';
+
+    case AppAuthenticationRemoved = 'login_dua_langkah_dicabut';
+
+    /** Kode dibuat, saat login dua langkah dipasang maupun saat dibuat ulang. */
+    case RecoveryCodesCreated = 'kode_pemulihan_dibuat';
+
+    case RecoveryCodeUsed = 'kode_pemulihan_dipakai';
+
+    /** Semua kode dihapus, padahal login dua langkah masih terpasang. */
+    case RecoveryCodesRemoved = 'kode_pemulihan_dihapus';
+}
