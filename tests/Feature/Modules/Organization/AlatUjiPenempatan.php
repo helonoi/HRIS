@@ -67,8 +67,8 @@ final class AlatUjiPenempatan
     }
 
     /**
-     * Isian Action. Yang tidak ditulis di $isi: status aktif, reorganisasi, pencatat baru, dan id baris yang memang
-     * berlaku pada tanggal itu.
+     * Isian Action. Yang tidak ditulis di $isi: status aktif, reorganisasi, pencatat baru, id baris yang memang berlaku
+     * pada tanggal itu, dan rentang tanpa batas akhir.
      *
      * @param  array<string, mixed>  $isi  Nama parameternya sama dengan milik Action. Unitnya wajib ada.
      * @return array<string, mixed>
@@ -82,6 +82,7 @@ final class AlatUjiPenempatan
             'reason' => self::alasan(AssignmentReasonCode::Reorganization),
             'recorder' => User::factory()->create(),
             'seenAssignmentId' => self::berlaku($orang)->where('effective_from', '<=', $tanggal)->get()->last()?->id,
+            'confirmedThrough' => null,
             ...$isi,
         ];
     }
