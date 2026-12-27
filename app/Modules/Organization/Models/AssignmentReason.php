@@ -17,6 +17,8 @@ use OwenIt\Auditing\Contracts\Auditable;
 /**
  * Alasan perubahan penempatan. Yang punya kode adalah alasan bawaan, dibuat migrasi. Hanya ditulis lewat
  * SaveAssignmentReason, SwitchAssignmentReason, dan DeleteAssignmentReason. Internal modul Organization.
+ *
+ * @property AssignmentReasonCode|null $code
  */
 #[UseFactory(AssignmentReasonFactory::class)]
 #[UsePolicy(AssignmentReasonPolicy::class)]
