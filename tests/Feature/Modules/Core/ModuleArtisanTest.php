@@ -133,3 +133,63 @@ it('menjalankan listener tepat satu kali di permintaan web, dan tidak memindai m
         // event:cache menghapus cache lama lebih dulu, jadi sekarang permintaan web memindai lagi.
         ->and($web()->output())->toContain('Modul salah susun');
 });
+
+it('menampilkan isi Filament modul di permintaan web, sebelum dan sesudah optimize', function () {
+    $tulis = function (string $modul, string $folder, string $class, string $isi): void {
+        File::ensureDirectoryExists("{$this->salinan}/app/Modules/{$modul}/{$folder}");
+        File::put("{$this->salinan}/app/Modules/{$modul}/{$folder}/{$class}.php", "<?php namespace App\Modules\\{$modul}\\".strtr($folder, '/', '\\')."; class {$class} {$isi}");
+    };
+    $resource = 'extends \Filament\Resources\Resource {
+        protected static ?string $slug = "pengajuan";
+        public static function getPages(): array { return ["index" => \App\Modules\Cuti\Filament\Resources\Pages\ListCuti::route("/")]; }
+    }';
+    $tulis('Cuti', 'Filament/Resources', 'CutiResource', $resource);
+    $tulis('Cuti', 'Filament/Resources/Pages', 'ListCuti', 'extends \Filament\Resources\Pages\ListRecords {
+        protected static string $resource = \App\Modules\Cuti\Filament\Resources\CutiResource::class;
+    }');
+    $tulis('Cuti', 'Filament/Pages', 'SaldoCuti', 'extends \Filament\Pages\Page {}');
+    $tulis('Cuti', 'Filament/Widgets', 'JumlahCuti', 'extends \Filament\Widgets\Widget {}');
+    $tulis('Cuti', 'Listeners', 'CatatPanel', '{
+        public function handle(\Illuminate\Foundation\Http\Events\RequestHandled $event): void
+        {
+            $panel = \Filament\Facades\Filament::getPanel("admin");
+            file_put_contents(storage_path("panel.json"), json_encode(array_values([...$panel->getResources(), ...$panel->getPages(), ...$panel->getWidgets()])));
+        }
+    }');
+    $cache = "{$this->salinan}/bootstrap/cache/filament/panels/admin.php";
+    $web = fn (): string => jalankanSalinanModul($this->salinan, ['public/index.php'], [
+        'APP_RUNNING_IN_CONSOLE' => 'false', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/admin/pengajuan', 'HTTP_HOST' => 'localhost',
+        'APP_DEBUG' => 'true',
+    ])->output();
+    $periksa = function () use ($web): void {
+        File::delete("{$this->salinan}/storage/panel.json");
+
+        // Alamat yang tidak terdaftar menjawab 404, bukan mengarahkan ke halaman login.
+        expect($web())->toContain('/admin/login')
+            // Core di salinan ini Core yang asli, jadi halamannya sendiri tidak ikut dibandingkan.
+            ->and(array_values(array_filter(File::json("{$this->salinan}/storage/panel.json"), fn (string $class) => ! str_contains($class, '\Core\\'))))
+            ->toEqualCanonicalizing([
+                'App\Modules\Cuti\Filament\Resources\CutiResource', 'App\Modules\Cuti\Filament\Pages\SaldoCuti',
+                'App\Modules\Cuti\Filament\Widgets\JumlahCuti', 'Filament\Pages\Dashboard', 'Filament\Widgets\AccountWidget',
+            ]);
+    };
+
+    expect($cache)->not->toBeFile();
+    $periksa();
+    // Kali kedua, aplikasi menyala dengan cache yang sudah ada, seperti saat deploy berikutnya.
+    foreach ([1, 2] as $kali) {
+        expect(jalankanSalinanModul($this->salinan, ['artisan', 'optimize'])->exitCode())->toBe(0)
+            ->and($cache)->toBeFile();
+        $periksa();
+    }
+
+    // Resource yang salah letak tidak terbaca di permintaan web, artinya folder modul tidak dipindai lagi.
+    $gagal = function (string ...$pesan): void {
+        $hasil = jalankanSalinanModul($this->salinan, ['artisan', 'optimize']);
+        expect($hasil->exitCode())->toBe(1)
+            ->and($hasil->output().$hasil->errorOutput())->toContain(...$pesan);
+    };
+    $tulis('Lembur', 'Filament/Pages', 'LemburResource', $resource);
+    $periksa();
+    $gagal("{$this->salinan}/app/Modules/Lembur/Filament/Pages/LemburResource.php", 'tempatnya di Filament/Resources/');
+});
