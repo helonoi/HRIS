@@ -40,6 +40,18 @@ final class PiiCipher
         }
     }
 
+    /** Apakah $payload terbuka tanpa kunci lama. Yang rusak juga false, jadi pastikan dulu decrypt() berhasil. */
+    public function usesCurrentKey(#[SensitiveParameter] string $payload): bool
+    {
+        try {
+            new Encrypter(PiiKeys::load()['current'], self::CIPHER)->decryptString($payload);
+
+            return true;
+        } catch (DecryptException) {
+            return false;
+        }
+    }
+
     /** Hex 64 karakter, berbeda per $type. Rumusnya tidak boleh berubah selama ada index yang tersimpan. */
     public function blindIndex(string $type, #[SensitiveParameter] string $value): string
     {
