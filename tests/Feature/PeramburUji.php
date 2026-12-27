@@ -68,6 +68,14 @@ final class PeramburUji
         return $respons;
     }
 
+    /** Membuka jendela tombol di bagian login dua langkah, lalu mengirim isinya. */
+    public function jalankanTombol(string $komponen, string $tombol, array $isian): TestResponse
+    {
+        $this->panggil($komponen, 'mountAction', [], [$tombol, [], ['schemaComponent' => 'content.app']]);
+
+        return $this->panggil($komponen, 'callMountedAction', $this->isianTombol($isian));
+    }
+
     public function isianTombol(array $isian): array
     {
         return array_combine(array_map(fn (string $nama) => "mountedActions.0.data.{$nama}", array_keys($isian)), $isian);
@@ -83,6 +91,13 @@ final class PeramburUji
     public function isiKode(string $kode): TestResponse
     {
         return $this->panggil(Login::class, 'authenticate', ['data.multiFactor.app.code' => $kode]);
+    }
+
+    public function isiKodePemulihan(string $kode): TestResponse
+    {
+        $this->panggil(Login::class, '$refresh', ['data.multiFactor.app.useRecoveryCode' => true]);
+
+        return $this->panggil(Login::class, 'authenticate', ['data.multiFactor.app.recoveryCode' => $kode]);
     }
 
     public function masuk(User $user, int $langkah = 0): self
