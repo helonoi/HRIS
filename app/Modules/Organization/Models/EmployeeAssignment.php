@@ -7,6 +7,7 @@ namespace App\Modules\Organization\Models;
 use App\Modules\Core\Contracts\AuditsSafely;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Policies\EmployeeAssignmentPolicy;
+use Carbon\CarbonImmutable;
 use Database\Factories\EmployeeAssignmentFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -19,6 +20,9 @@ use OwenIt\Auditing\Contracts\Auditable;
  * Penempatan seorang karyawan mulai tanggal tertentu, sampai perubahan berikutnya. Tidak pernah diubah atau dihapus,
  * hanya dibatalkan satu kali lewat `voided_at`. Unit dan alasannya kosong untuk status keluar dan batal bergabung.
  * Internal modul Organization.
+ *
+ * @property AssignmentStatus $status
+ * @property CarbonImmutable $effective_from
  */
 #[UseFactory(EmployeeAssignmentFactory::class)]
 #[UsePolicy(EmployeeAssignmentPolicy::class)]

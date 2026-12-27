@@ -2,15 +2,25 @@
 
 namespace Tests\Feature\Modules\Organization;
 
+use App\Models\User;
+use App\Modules\Organization\Actions\SaveEmployeeAssignment;
+use App\Modules\Organization\Contracts\AssignmentSnapshot;
+use App\Modules\Organization\Contracts\AssignmentStatus;
+use App\Modules\Organization\Enums\AssignmentReasonCode;
+use App\Modules\Organization\Models\AssignmentReason;
 use App\Modules\Organization\Models\Branch;
+use App\Modules\Organization\Models\Employee;
+use App\Modules\Organization\Models\EmployeeAssignment;
 use App\Modules\Organization\Models\JobGrade;
 use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Models\LegalEntityDepartment;
 use App\Modules\Organization\Models\LegalEntityPosition;
 use App\Modules\Organization\Models\Position;
 use App\Modules\Organization\Models\PositionGrade;
+use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
-/** Alat bantu bersama untuk tes penempatan. Tanggal contohnya tahun 2026. */
+/** Alat bantu bersama untuk tes penyimpanan penempatan. Tanggal contohnya tahun 2026. */
 final class AlatUjiPenempatan
 {
     /** Jabatan yang dipakai badan hukum itu. $urutan adalah tinggi golongannya, dan yang sama memakai golongan yang sama. */
@@ -35,5 +45,62 @@ final class AlatUjiPenempatan
             'department' => LegalEntityDepartment::factory()->for($badan)->create()->department,
             'position' => self::jabatan($badan, $urutan),
         ];
+    }
+
+    public static function alasan(AssignmentReasonCode $kode): AssignmentReason
+    {
+        return AssignmentReason::query()->where('code', $kode)->sole();
+    }
+
+    /**
+     * Menulis penempatan langsung lewat factory, tanpa pemeriksaan Action.
+     *
+     * @param  array{legalEntity: LegalEntity, branch: Branch, department: mixed, position: Position}  $unit
+     * @param  array<string, mixed>  $isi
+     */
+    public static function tulis(Employee $orang, string $tanggal, array $unit, array $isi = []): EmployeeAssignment
+    {
+        return EmployeeAssignment::factory()->create([
+            'employee_id' => $orang, 'effective_from' => $tanggal, 'legal_entity_id' => $unit['legalEntity'],
+            'branch_id' => $unit['branch'], 'department_id' => $unit['department'], 'position_id' => $unit['position'], ...$isi,
+        ]);
+    }
+
+    /**
+     * Isian Action. Yang tidak ditulis di $isi: status aktif, reorganisasi, pencatat baru, dan id baris yang memang
+     * berlaku pada tanggal itu.
+     *
+     * @param  array<string, mixed>  $isi  Nama parameternya sama dengan milik Action. Unitnya wajib ada.
+     * @return array<string, mixed>
+     */
+    public static function isian(Employee $orang, string $tanggal, array $isi): array
+    {
+        return [
+            'employee' => $orang,
+            'effectiveFrom' => new DateTimeImmutable($tanggal),
+            'status' => AssignmentStatus::Active,
+            'reason' => self::alasan(AssignmentReasonCode::Reorganization),
+            'recorder' => User::factory()->create(),
+            'seenAssignmentId' => self::berlaku($orang)->where('effective_from', '<=', $tanggal)->get()->last()?->id,
+            ...$isi,
+        ];
+    }
+
+    /** @param  array<string, mixed>  $isi  Sama dengan isian(). */
+    public static function simpan(Employee $orang, string $tanggal, array $isi): AssignmentSnapshot
+    {
+        return app(SaveEmployeeAssignment::class)->handle(...self::isian($orang, $tanggal, $isi));
+    }
+
+    /** @return Builder<EmployeeAssignment> Baris yang tidak dibatalkan, dari tanggal terlama. */
+    public static function berlaku(Employee $orang): Builder
+    {
+        return EmployeeAssignment::query()->where('employee_id', $orang->id)->whereNull('voided_at')->orderBy('effective_from');
+    }
+
+    /** @return list<string> Riwayat yang berlaku, misalnya `2026-01-01 active`. */
+    public static function riwayat(Employee $orang): array
+    {
+        return self::berlaku($orang)->get()->map(fn (EmployeeAssignment $baris): string => $baris->effective_from->format('Y-m-d').' '.$baris->status->value)->all();
     }
 }
