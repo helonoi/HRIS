@@ -19,6 +19,7 @@ use App\Modules\Organization\Models\Position;
 use App\Modules\Organization\Models\PositionGrade;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /** Alat bantu bersama untuk tes penyimpanan penempatan. Tanggal contohnya tahun 2026. */
 final class AlatUjiPenempatan
@@ -103,5 +104,32 @@ final class AlatUjiPenempatan
     public static function riwayat(Employee $orang): array
     {
         return self::berlaku($orang)->get()->map(fn (EmployeeAssignment $baris): string => $baris->effective_from->format('Y-m-d').' '.$baris->status->value)->all();
+    }
+
+    /**
+     * Pembanding untuk pemeriksa lingkaran: atasan setiap orang dihitung hari demi hari, lalu ditelusuri satu per satu.
+     *
+     * @param  list<string>  $hari  Dari yang paling awal, tanpa hari yang terlewat, sampai perubahan terakhir.
+     * @return string|null Hari pertama rantai atasan $orang kembali ke dirinya sendiri.
+     */
+    public static function hariMelingkar(int $orang, array $hari): ?string
+    {
+        $baris = DB::table('employee_assignments')->whereNull('voided_at')->orderBy('effective_from')->get(['employee_id', 'manager_id', 'effective_from']);
+
+        foreach ($hari as $satu) {
+            // Baris yang lebih baru menimpa yang lama. Atasan orang yang keluar kosong.
+            $atasan = $baris->where('effective_from', '<=', $satu)->pluck('manager_id', 'employee_id')->all();
+            $dilewati = [];
+
+            for ($kini = $atasan[$orang] ?? null; $kini !== null && ! isset($dilewati[$kini]); $kini = $atasan[$kini] ?? null) {
+                $dilewati[$kini] = true;
+            }
+
+            if (isset($dilewati[$orang])) {
+                return $satu;
+            }
+        }
+
+        return null;
     }
 }
