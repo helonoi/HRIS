@@ -45,7 +45,7 @@ it('membaca FILES_KEY dan FILES_PREVIOUS_KEYS, juga setelah kunci diganti', func
 it('tetap menyala saat kunci berkas kosong atau salah bentuk', function (string $kunci, string $kunciLama, string $variabel) {
     pasangKunciBerkasUji($kunci, $kunciLama);
 
-    $this->get('/')->assertOk();
+    $this->get('/')->assertRedirect('/admin');
     $this->get('/up')->assertOk();
     $penyandi = app(FileCipher::class);
 
