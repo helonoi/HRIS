@@ -13,6 +13,7 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -40,6 +41,21 @@ class User extends Authenticatable implements Auditable, FilamentUser, HasAppAut
     public function canAccessPanel(Panel $panel): bool
     {
         return true;
+    }
+
+    /**
+     * Pencarian memakai where('email', ...) harus melewati ini juga. Hanya huruf ASCII yang dikecilkan, karena
+     * mb_strtolower() mengubah huruf seperti U+212A menjadi `k` biasa, yaitu alamat milik orang lain.
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        return strtolower(trim($email));
+    }
+
+    /** @return Attribute<string, string> */
+    protected function email(): Attribute
+    {
+        return Attribute::set(fn (?string $email): ?string => $email === null ? null : self::normalizeEmail($email));
     }
 
     /**
