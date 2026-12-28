@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Core\Enums\AuditEvent;
 use App\Modules\Core\Services\AuditMask;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Modules\Core\ModelUjiAudit;
@@ -33,3 +34,9 @@ it('mencatat kejadian dengan satu sisi nilai saja', function () {
     $baris = DB::table('audits')->sole();
     expect([$baris->old_values, $baris->new_values])->toBe(['{}', '{"nama": "Uji"}']);
 });
+
+it('menerima setiap nama di AuditEvent', function (AuditEvent $kejadian) {
+    modelUjiKejadian()->recordAuditEvent($kejadian->value);
+
+    expect(DB::table('audits')->sole()->event)->toBe($kejadian->value);
+})->with(AuditEvent::cases());

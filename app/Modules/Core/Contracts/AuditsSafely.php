@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Contracts;
 
+use App\Modules\Core\Enums\AuditEvent;
 use App\Modules\Core\Services\AuditMask;
 use App\Modules\Core\Services\AuditWriter;
 use Closure;
@@ -54,7 +55,7 @@ trait AuditsSafely
     private array $rowBefore = [];
 
     /**
-     * Mencatat kejadian, misalnya `password_diganti`, boleh dengan nilai lama dan baru. Nilainya disaring
+     * Mencatat kejadian dengan nama dari AuditEvent, boleh dengan nilai lama dan baru. Nilainya disaring
      * seperti kolom biasa: hanya nama di `$auditInclude` yang nilainya tercatat, nama di `$auditExclude`
      * tidak tercatat sama sekali, dan daftar (array) disamarkan. Supaya batal bersama perubahan datanya,
      * panggil di dalam transaksi yang sama.
@@ -65,6 +66,19 @@ trait AuditsSafely
     public function recordAuditEvent(#[SensitiveParameter] string $event, #[SensitiveParameter] array $old = [], #[SensitiveParameter] array $new = []): void
     {
         $this->writeCustomAudit($event, $old, $new);
+    }
+
+    /**
+     * Kejadian tambahan saat model dibuat atau diubah, untuk kolom di `$auditExclude` yang perubahannya
+     * tetap perlu diketahui. Ditulis dalam transaksi yang sama dengan perubahannya.
+     *
+     * @param  string  $event  `created`, `updated`, atau `restored`
+     * @param  list<string>  $written  kolom yang baru saja ditulis
+     * @return list<AuditEvent>
+     */
+    protected function auditEventsFor(string $event, array $written): array
+    {
+        return [];
     }
 
     public function getAuditInclude(): array
@@ -257,6 +271,14 @@ trait AuditsSafely
 
         if ($this->setAuditEvent($event)->readyForAuditing()) {
             app(AuditWriter::class)->audit($this);
+        }
+
+        if ($event !== 'deleted') {
+            $written = $event === 'created' ? $this->attributes : $this->incrementedColumns ?? $this->getDirty();
+
+            foreach ($this->auditEventsFor($event, array_keys($written)) as $extra) {
+                $this->writeCustomAudit($extra->value, [], []);
+            }
         }
     }
 

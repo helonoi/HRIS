@@ -328,7 +328,7 @@ it('mencatat kejadian tanpa nilai, dan tidak mencatat kolom yang dikecualikan', 
 });
 
 it('mencatat pelaku dan IP, tanpa isi URL maupun user agent', function () {
-    $pelaku = User::factory()->create();
+    $pelaku = User::factory()->createQuietly();
     Route::get('/uji-audit/{nik}', fn () => ModelUjiAudit::create(['nama' => 'Uji']) ? 'ok' : '');
 
     $this->actingAs($pelaku)->withServerVariables(['REMOTE_ADDR' => '2001:db8::7'])

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Modules\Core\Contracts\AuditsCredentials;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
@@ -15,16 +16,25 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use OwenIt\Auditing\Contracts\Auditable;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
+class User extends Authenticatable implements Auditable, FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
+    use AuditsCredentials;
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
     // Kedua trait mengenkripsi kolomnya dengan APP_KEY, bukan PII_KEY, dan menambahkannya ke $hidden.
     use InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery;
+
+    /** @var list<string> Kosong, supaya tidak ada nama atau email di riwayat yang perlu dihapus atas permintaan pemiliknya. */
+    protected array $auditInclude = [];
+
+    /** @var list<string> Dicatat AuditsCredentials sebagai kejadian, kecuali `remember_token` yang berganti di setiap logout. */
+    protected array $auditExclude = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'];
 
     /** Semua pengguna boleh masuk. Pembatasan menurut peran dikerjakan di #17. */
     public function canAccessPanel(Panel $panel): bool
