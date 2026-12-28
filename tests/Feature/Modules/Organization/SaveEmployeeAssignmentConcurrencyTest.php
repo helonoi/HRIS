@@ -110,3 +110,15 @@ it('menahan pemindahan cabang sampai penempatannya tersimpan, lalu menolaknya', 
         ->toStartWith('MasterDataRejected 0 Cabang ini sudah dipakai di penempatan karyawan')
         ->and(Branch::query()->findOrFail($this->tujuan['branch']->id)->legal_entity_id)->toBe($this->tujuan['legalEntity']->id);
 });
+
+it('hanya menyimpan satu bila dua orang saling dijadikan atasan bersamaan', function (string $kedua, string $pesan) {
+    [$satu, $dua] = Employee::factory()->count(2)->create()->each(fn (Employee $baru) => AlatUjiPenempatan::tulis($baru, '2026-01-01', $this->tujuan))->all();
+    $ganti = fn (Employee $siapa, Employee $atasan, string $tanggal): string => 'Tests\Feature\Modules\Organization\AlatUjiPenempatan::gantiAtasan('
+        ."App\Modules\Organization\Models\Employee::findOrFail({$siapa->id}), App\Modules\Organization\Models\Employee::findOrFail({$atasan->id}), '{$tanggal}');";
+
+    $hasil = AlatUjiOrganisasi::bersamaan(fn () => eval($ganti($satu, $dua, '2026-11-01')), $ganti($dua, $satu, $kedua));
+
+    expect($hasil)->toStartWith("AssignmentRejected 0 Rantai atasan karyawan ini melingkar mulai {$pesan}, ")
+        ->and(AlatUjiPenempatan::berlaku($satu)->pluck('manager_id')->all())->toBe([null, $dua->id])
+        ->and(AlatUjiPenempatan::berlaku($dua)->pluck('manager_id')->all())->toBe([null]);
+})->with([['2026-11-01', '1 November 2026'], ['2026-10-01', '1 November 2026'], ['2026-12-01', '1 Desember 2026']]);

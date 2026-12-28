@@ -138,32 +138,37 @@ it('sama dengan hitungan sederhana di PHP pada riwayat acak', function () {
     $acak = new Randomizer(new Mt19937($benih));
     $pilih = fn (array $isi) => $isi[$acak->getInt(0, count($isi) - 1)];
     $tanggal = array_map(fn (int $hari): string => sprintf('2027-01-%02d', $hari), range(1, 12));
-    $baris = [];
+    $diperiksa = ['2026-12-31', ...$tanggal, '2027-02-01'];
 
-    foreach ($orang as $id) {
-        foreach ($tanggal as $hari) {
-            // Baris batal boleh setanggal dengan baris yang berlaku.
-            foreach ([[25, false], [10, true]] as [$persen, $batal]) {
-                if ($acak->getInt(1, 100) <= $persen) {
-                    $baris[] = ($this->baris)($id, $pilih([null, ...array_diff($orang, [$id])]), $hari,
-                        $pilih(['active', 'active', 'active', 'active', 'onboarding', 'exited', 'did_not_join']), $batal);
+    // Diulang sampai ada cukup jenjang kedua. Tanpa itu, data acak yang kebetulan datar terlihat lulus.
+    do {
+        [$baris, $harapan, $bertingkat] = [[], [], 0];
+
+        foreach ($orang as $id) {
+            foreach ($tanggal as $hari) {
+                // Baris batal boleh setanggal dengan baris yang berlaku.
+                foreach ([[25, false], [10, true]] as [$persen, $batal]) {
+                    if ($acak->getInt(1, 100) <= $persen) {
+                        $baris[] = ($this->baris)($id, $pilih([null, ...array_diff($orang, [$id])]), $hari,
+                            $pilih(['active', 'active', 'active', 'active', 'onboarding', 'exited', 'did_not_join']), $batal);
+                    }
                 }
             }
         }
-    }
+        foreach ($diperiksa as $hari) {
+            foreach ($orang as $id) {
+                $harapan[$hari][$id] = bawahanPembanding($baris, $id, $hari);
+                $bertingkat += (int) ($harapan[$hari][$id][0] !== $harapan[$hari][$id][1]);
+            }
+        }
+    } while ($bertingkat <= 10);
+
     foreach ($baris as $satu) {
         DB::table('employee_assignments')->insert($satu);
     }
-    $bertingkat = 0;
-
-    foreach (['2026-12-31', ...$tanggal, '2027-02-01'] as $hari) {
+    foreach ($diperiksa as $hari) {
         foreach ($orang as $id) {
-            $harapan = bawahanPembanding($baris, $id, $hari);
-            expect(bawahan($id, $hari))->toBe($harapan, "benih {$benih}, karyawan {$id}, {$hari}");
-            $bertingkat += (int) ($harapan[0] !== $harapan[1]);
+            expect(bawahan($id, $hari))->toBe($harapan[$hari][$id], "benih {$benih}, karyawan {$id}, {$hari}");
         }
     }
-
-    // Tanpa ini, data acak yang kebetulan tanpa jenjang kedua terlihat lulus.
-    expect($bertingkat)->toBeGreaterThan(10);
 });
