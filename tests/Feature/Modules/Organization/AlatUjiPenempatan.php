@@ -83,7 +83,8 @@ final class AlatUjiPenempatan
             'effectiveFrom' => new DateTimeImmutable($tanggal),
             'status' => AssignmentStatus::Active,
             'reason' => self::alasan(AssignmentReasonCode::Reorganization),
-            'recorder' => User::factory()->create(),
+            // Tanpa event, supaya akunnya sendiri tidak ikut tercatat di `audits` yang dihitung tes.
+            'recorder' => User::factory()->createQuietly(),
             'seenAssignmentId' => self::berlaku($orang)->where('effective_from', '<=', $tanggal)->get()->last()?->id,
             'confirmedThrough' => null,
             ...$isi,
