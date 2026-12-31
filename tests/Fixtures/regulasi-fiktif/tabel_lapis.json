@@ -1,0 +1,150 @@
+{
+  "skema": 1,
+  "jumlah": 8,
+  "parameter": [
+    {
+      "kode": "contoh.tabel_a.01",
+      "parameter": "Contoh lapis (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "10",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": "100",
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": "2027-12-31",
+      "dasar_hukum": "Peraturan Contoh 4/2027",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabel_a.01",
+      "parameter": "Contoh lapis (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "5",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": "200",
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2028-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 5/2028",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabel_a.02",
+      "parameter": "Contoh lapis (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "20",
+      "satuan": "%",
+      "batas_bawah": "101",
+      "batas_atas": "300",
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": "2027-12-31",
+      "dasar_hukum": "Peraturan Contoh 4/2027",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabel_a.02",
+      "parameter": "Contoh lapis (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "12.5",
+      "satuan": "%",
+      "batas_bawah": "201",
+      "batas_atas": null,
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2028-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 5/2028",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabel_a.01b",
+      "parameter": "Contoh tabel lain yang kodenya mirip (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "99",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": null,
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 4/2027",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabelXa.01",
+      "parameter": "Contoh tabel lain yang kodenya mirip (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "99",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": null,
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 4/2027",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabel_a.khusus.01",
+      "parameter": "Contoh tabel lain yang kodenya mirip (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "99",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": null,
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 4/2027",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    },
+    {
+      "kode": "contoh.tabel_a_lain.01",
+      "parameter": "Contoh tabel lain yang kodenya mirip (fiktif)",
+      "kategori": "Contoh",
+      "nilai": "99",
+      "satuan": "%",
+      "batas_bawah": "0",
+      "batas_atas": null,
+      "satuan_batas": "Rp per bulan",
+      "berlaku_sejak": "2027-01-01",
+      "berlaku_sampai": null,
+      "dasar_hukum": "Peraturan Contoh 4/2027",
+      "sumber": null,
+      "diverifikasi_oleh": [
+        "00000000-0000-0000-0000-000000000001"
+      ],
+      "tanggal_verifikasi": "2027-01-05"
+    }
+  ]
+}
