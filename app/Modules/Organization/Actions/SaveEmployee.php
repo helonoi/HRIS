@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Organization\Actions;
 
 use App\Models\User;
+use App\Modules\Core\Casts\EncryptedColumn;
 use App\Modules\Core\Contracts\InvalidSensitiveValue;
 use App\Modules\Core\Contracts\SensitiveValue;
 use App\Modules\Core\Contracts\UserAccounts;
@@ -111,11 +112,17 @@ final readonly class SaveEmployee
         return $employee;
     }
 
+    /** Nomor yang tidak ikut berubah dibandingkan lewat index-nya, tanpa dibuka, supaya yang rusak tidak menghalangi yang lain. */
     private static function usesNikAsNpwp(Employee $employee): bool
     {
-        [$nik, $npwp] = [$employee->nik, $employee->npwp_number];
+        if ($employee->isDirty('nik')) {
+            [$index, $other] = [EncryptedColumn::searchIndex($employee, 'npwp_number', $employee->nik), 'npwp_number_index'];
+        } else {
+            $npwp = $employee->npwp_number;
+            [$index, $other] = [EncryptedColumn::searchIndex($employee, 'nik', $npwp === null ? null : SensitiveValue::Npwp->indexForm($npwp)), 'nik_index'];
+        }
 
-        return $nik !== null && $npwp !== null && SensitiveValue::Npwp->indexForm($npwp) === $nik;
+        return $index !== null && $index === $employee->getAttribute($other);
     }
 
     /** Menutup akun yang dilepas, supaya tidak menjadi akun tanpa pemilik yang masih terbuka. */
