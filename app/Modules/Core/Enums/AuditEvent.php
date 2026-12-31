@@ -28,4 +28,7 @@ enum AuditEvent: string
 
     /** Semua kode dihapus, padahal login dua langkah masih terpasang. */
     case RecoveryCodesRemoved = 'kode_pemulihan_dihapus';
+
+    /** Peran pengguna ditambah atau dicabut. Nama peran lama dan barunya ikut tercatat. */
+    case RolesChanged = 'peran_diganti';
 }

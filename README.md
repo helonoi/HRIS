@@ -157,6 +157,19 @@ Dua syarat di server:
   Tanpa skrip itu, halaman login tampil tanpa gaya dan tidak bisa dipakai. Skrip yang sama menghapus
   cache config, rute, dan view, jadi buat cache itu sesudahnya.
 
+### Menunjuk system admin
+
+System admin mengelola akun dan peran, tanpa akses ke data karyawan. Akunnya harus sudah dibuat:
+
+```bash
+php artisan core:beri-system-admin nama@contoh.test
+```
+
+Perintah ini aman dijalankan ulang: peran lain milik akun itu tidak berubah, dan izin system admin kembali
+ke daftar di `app/Modules/Core/Enums/SystemRole.php`. Perubahan peran tercatat di `audits`. Perintah
+`permission:assign-role`, `permission:create-role`, dan `permission:create-permission` dimatikan karena
+tidak meninggalkan catatan.
+
 ## Alamat reverse proxy di server
 
 `access_logs` dan `audits` mencatat IP pengguna, dan catatannya tidak bisa diperbaiki. Bila server

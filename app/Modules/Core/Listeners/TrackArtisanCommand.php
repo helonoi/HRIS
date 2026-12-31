@@ -22,7 +22,8 @@ final class TrackArtisanCommand
     {
         if ($event instanceof CommandStarting) {
             $this->running[] = $event->command;
-        } else {
+        } elseif ($this->current() === $event->command) {
+            // Tidak cocok bila listener lain menolak perintahnya sebelum tercatat di sini. Event selesainya tetap dikirim.
             array_pop($this->running);
         }
     }
