@@ -74,17 +74,18 @@ it('hanya membuat izin untuk aksi yang bisa memeriksa pengguna, dan aman diulang
     // Dua resource untuk satu model tidak bertabrakan.
     ($this->tambahResource)(Contoh::class);
     $peran = Role::create(['name' => 'Peran Fiktif']);
+    $izin = ['ViewAny:Contoh', 'Update:Contoh', 'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role'];
 
     expect(Artisan::call('core:sinkron-izin'))->toBe(0)
-        ->and(Artisan::output())->toContain('Izin baru: ViewAny:Contoh, Update:Contoh.')
-        ->and(Permission::query()->orderBy('id')->pluck('name')->all())->toBe(['ViewAny:Contoh', 'Update:Contoh'])
+        ->and(Artisan::output())->toContain('Izin baru: '.implode(', ', $izin).'.')
+        ->and(Permission::query()->orderBy('id')->pluck('name')->all())->toBe($izin)
         ->and(DB::table('role_has_permissions')->count())->toBe(0);
 
     $peran->givePermissionTo('ViewAny:Contoh', Permission::create(['name' => 'View:Lama']));
 
     expect(Artisan::call('core:sinkron-izin'))->toBe(0)
         ->and(Artisan::output())->toContain('Tidak ada izin baru.')
-        ->and([Permission::query()->count(), $peran->permissions()->count()])->toBe([3, 2]);
+        ->and([Permission::query()->count(), $peran->permissions()->count()])->toBe([8, 2]);
 });
 
 it('tidak membuka halaman baru bagi system admin, dan perubahan izin langsung berlaku', function () {
@@ -116,7 +117,7 @@ it('menolak dua model bernama sama tanpa membuat izin apa pun', function (string
         ->and(Permission::query()->count())->toBe(0);
 })->with([
     'dua modul' => ['App\Modules\Lain\Models\Contoh', Contoh::class],
-    // Resource untuk Role dan User belum ada, tetapi izin dengan nama itu sudah dipegang system admin.
+    // Resource untuk User belum ada, tetapi izin dengan nama itu sudah dipegang system admin.
     'bernama Role' => [RolePaket::class, Role::class],
     'bernama User' => [UserLaravel::class, User::class],
 ]);

@@ -3,6 +3,7 @@
 // Semua pengguna dan data di sini karangan.
 
 use App\Filament\Auth\Login;
+use App\Filament\Resources\Roles\RoleResource;
 use App\Models\User;
 use App\Modules\Core\Modules\DuplicatePanelAddress;
 use Filament\Facades\Filament;
@@ -101,7 +102,7 @@ it('tidak pernah menampilkan data resource tanpa policy', function () {
 
     expect($respons->exception)->toBeInstanceOf(LogicException::class)
         ->and($respons->exception->getMessage())->toContain('Strict authorization mode is enabled', Contoh::class)
-        ->and(AlatUjiPanelModul::resourceTanpaPolicy())->toBe([ContohResource::class]);
+        ->and(AlatUjiPanelModul::resourceTanpaPolicy())->toBe([ContohResource::class, RoleResource::class]);
     // Seluruh panel ikut mati, jadi resource seperti ini harus tertangkap sebelum digabung.
     $browser->buka('/admin')->assertInternalServerError();
 });
