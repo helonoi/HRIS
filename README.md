@@ -144,6 +144,11 @@ passwordnya bisa memasangnya lebih dulu.
 
 Kode diminta setiap kali login. Password dan kode pemulihan diganti di halaman profil.
 
+Password yang salah dibatasi 5 kali per menit dan 20 kali per jam untuk satu akun, dari mana pun
+asalnya. Satu alamat IP dibatasi 30 percobaan per menit. Tidak ada akun yang terkunci permanen; tunggu
+sesuai angka di pesannya. Bila server memakai reverse proxy, isi `TRUSTED_PROXIES` seperti di bawah.
+Tanpa itu, semua orang berbagi batas satu alamat IP.
+
 Dua syarat di server:
 
 - **Jam tersinkron.** Kode hanya diterima sekitar 30 detik sebelum dan sesudah waktunya. Periksa

@@ -6,6 +6,7 @@ use App\Filament\Auth\Login;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
@@ -25,7 +26,11 @@ final class PeramburUji
     /** @var array<string, string> snapshot Livewire di halaman terakhir, menurut nama komponennya */
     public array $snapshot = [];
 
-    public function __construct(private readonly TestCase $tes, private readonly string $ip = '203.0.113.9') {}
+    public function __construct(private readonly TestCase $tes, private readonly string $ip = '203.0.113.9')
+    {
+        // Jawaban login sengaja ditahan setengah detik. Yang menguji lamanya mematikan ini lagi.
+        Sleep::fake();
+    }
 
     /** Kode aplikasi authenticator. Uji yang mengharapkan kode diterima memakai langkah 0 atau 1, supaya tidak gagal bila waktunya berganti di tengah tes. */
     public static function kode(User|string $rahasia, int $langkah = 0): string
