@@ -117,7 +117,8 @@ it('mengalihkan ke HR bila tidak ada yang bisa memutuskan', function () {
 
     expect(penyetuju($puncak, '2026-01-01'))->toBeNull()
         ->and([penyetuju($staf, '2026-03-31'), penyetuju($staf, '2026-04-01'), penyetuju($staf, '2025-12-31')])->toBe([$puncak->id, null, null])
-        ->and(penyetuju($bawahanMundur, '2026-01-01'))->toBeNull();
+        ->and(penyetuju($bawahanMundur, '2026-01-01'))->toBeNull()
+        ->and(perluAtasan('2026-01-01'))->toBe([$bawahanMundur->id => '2026-01-01 00:00 UTC']);
 });
 
 it('tidak pernah menunjuk dirinya sendiri atau bawahannya sebagai pengganti', function () {
