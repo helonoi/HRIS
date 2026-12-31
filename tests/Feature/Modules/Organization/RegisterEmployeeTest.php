@@ -25,7 +25,7 @@ use Tests\Feature\Modules\Organization\AlatUjiPenempatan;
 const NIK_UJI_PENDAFTARAN = '9971064506900031';
 const WNA_UJI_PENDAFTARAN = ['nationality' => 'JP', 'passport_number' => 'FIKTIFP0031', 'residence_permit_number' => 'FIKTIFIZIN0031', 'residence_permit_expires_on' => '2027-01-31'];
 // Awal setiap nama dan nomor di tes ini.
-const RAHASIA_UJI_PENDAFTARAN = ['Rahasia', 'EMP 31', 'emp31', '9971064506', '9999988880', 'UJIABC7003', 'FIKTIFP003', 'FIKTIFIZIN'];
+const RAHASIA_UJI_PENDAFTARAN = ['Rahasia', 'EMP 31', 'emp31', '9971064506', '9999988880', 'UJIABC7003', 'FIKTIFP003', 'FIKTIFIZIN', '999999999', '9990000000', '0000000000'];
 
 const PESAN_UJI_MASUK_LAGI = 'NIK ini milik orang yang sudah tercatat keluar atau batal bergabung. Catat lewat proses masuk lagi, bukan sebagai karyawan baru.';
 
@@ -132,7 +132,19 @@ it('menolak nomor yang sudah dipakai karyawan lain', function (array $milik, arr
     'BPJS Ketenagakerjaan' => [['bpjs_employment_number' => 'UJIABC70031'],
         ['numbers' => ['nationality' => 'ID', 'nik' => NIK_UJI_PENDAFTARAN, 'bpjs_employment_number' => 'UJIABC70031']], 'Nomor BPJS Ketenagakerjaan'],
     'paspor' => [WNA_UJI_PENDAFTARAN, ['numbers' => WNA_UJI_PENDAFTARAN], 'Nomor paspor'],
+    'NPWP' => [['npwp_number' => '999999999100031'],
+        ['numbers' => ['nationality' => 'ID', 'nik' => NIK_UJI_PENDAFTARAN, 'npwp_number' => '0999999999100031']], 'NPWP'],
 ]);
+
+it('menolak nomor pengisi di kolom NIK dan NPWP', function () {
+    // Bukan lewat with(), karena isiannya akan tertulis di jejak galat.
+    foreach (['9990000000999000', '0000000000000000', '9990.0000 0099-9000'] as $nomor) {
+        ($this->ditolak)(['numbers' => ['nationality' => 'ID', 'nik' => $nomor]], EmployeeRejected::class,
+            'NIK ditolak: ini bukan NIK karyawan, isi NIK yang sebenarnya.');
+        ($this->ditolak)(['numbers' => ['nationality' => 'ID', 'nik' => NIK_UJI_PENDAFTARAN, 'npwp_number' => $nomor]], EmployeeRejected::class,
+            'NPWP ditolak: ini bukan NPWP karyawan, kosongkan saja.');
+    }
+});
 
 it('mengarahkan ke proses masuk lagi bila NIK-nya milik orang yang sudah berhenti', function (string $bentuk, string $berhenti) {
     // Nomor induk lamanya diketik lagi, yang tanpa pemeriksaan ini lebih dulu ditolak sebagai nomor ganda.

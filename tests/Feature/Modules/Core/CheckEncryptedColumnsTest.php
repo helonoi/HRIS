@@ -69,7 +69,7 @@ it('melaporkan semua nilai cocok, dan hanya membaca', function () {
 
     expect($kode)->toBe(0)
         ->and($keluaran)->toBe($hasil('nik', 1).$hasil('bpjs_health_number', 2).$hasil('bpjs_employment_number', 3)
-            .$hasil('passport_number', 2).$hasil('residence_permit_number', 2))
+            .$hasil('passport_number', 2).$hasil('residence_permit_number', 2).$hasil('npwp_number', 0))
         ->and(array_unique($kueri))->toBe(['select']);
 });
 

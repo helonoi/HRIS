@@ -33,7 +33,7 @@ final readonly class RegisterEmployee
     public function __construct(private SaveEmployee $saveEmployee, private SaveEmployeeAssignment $saveAssignment) {}
 
     /**
-     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers  Yang wajib mengikuti kewarganegaraannya. Nomor BPJS boleh menyusul.
+     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, npwp_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers  Yang wajib mengikuti kewarganegaraannya. Nomor BPJS boleh menyusul.
      * @param  Employee|ManagerOption  $manager  Wajib ditulis, supaya atasan tidak kosong karena lupa.
      * @return int Hanya id karyawan, supaya nomor identitasnya tidak ikut terbawa.
      *

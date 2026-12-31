@@ -189,7 +189,9 @@ it('membuat WNA fiktif yang lengkap tanpa NIK, dan raw() tanpa nomor', function 
 });
 
 it('membiarkan kewarganegaraan karyawan lama kosong saat migrasinya naik, dan memintanya saat diubah', function () {
-    $migrasi = ['--path' => 'database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php'];
+    // NPWP ikut turun, supaya urutan kolomnya sama lagi.
+    $migrasi = ['--path' => ['database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php',
+        'database/migrations/2026_12_31_000200_add_npwp_number_to_employees_table.php']];
     $kolom = Schema::getColumnListing('employees');
     $aturan = fn () => DB::table('pg_constraint')->whereRaw("conrelid = 'employees'::regclass")->orderBy('conname')->pluck('conname')->all();
     $semula = $aturan();
@@ -197,8 +199,8 @@ it('membiarkan kewarganegaraan karyawan lama kosong saat migrasinya naik, dan me
 
     $this->artisan('migrate:rollback', $migrasi)->assertSuccessful();
     expect(array_values(array_diff($kolom, Schema::getColumnListing('employees'))))->toEqualCanonicalizing(['nationality', 'passport_number',
-        'passport_number_index', 'residence_permit_number', 'residence_permit_number_index', 'residence_permit_expires_on'])
-        ->and(preg_grep('/nationality|passport|permit|citizen|foreigner/', $aturan()))->toBe([])
+        'passport_number_index', 'residence_permit_number', 'residence_permit_number_index', 'residence_permit_expires_on', 'npwp_number', 'npwp_number_index'])
+        ->and(preg_grep('/nationality|passport|permit|citizen|foreigner|npwp/', $aturan()))->toBe([])
         ->and(DB::table('employees')->whereNotNull('nik')->pluck('id')->all())->toBe([$wni->id]);
 
     $this->artisan('migrate', $migrasi)->assertSuccessful();
