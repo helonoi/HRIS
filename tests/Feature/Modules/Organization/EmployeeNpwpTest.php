@@ -119,6 +119,23 @@ it('tetap bisa mengubah data lain bila nomor lamanya tidak terbuka', function ()
     expect(pesanNpwp(['bpjs_health_number' => null], $karyawan))->toBeNull()->and($karyawan->fresh()->bpjs_health_number)->toBeNull();
 });
 
+it('tetap bisa mengubah NIK atau NPWP bila yang satunya tidak terbuka, dan tetap menolak yang sama', function (string $rusak, string $lain) {
+    // NPWP-nya juga berkode wilayah 99, karena bergantian dipakai sebagai NIK.
+    $nomor = ['nik' => NIK_UJI_NPWP, 'npwp_number' => '9971074507900052'];
+    $karyawan = Employee::factory()->create($nomor);
+    $sandiLain = AlatUjiKunciKolom::denganKunci(['key' => AlatUjiKunciKolom::kunci()], fn () => new PiiCipher()->encrypt($nomor[$rusak]));
+    DB::table('employees')->update([$rusak => $sandiLain]);
+
+    expect(pesanNpwp([$lain => $nomor[$rusak]], $karyawan->fresh()))->toBe(NPWP_SAMA_DENGAN_NIK)
+        ->and(pesanNpwp([$rusak => $nomor[$lain]], $karyawan->fresh()))->toBe(NPWP_SAMA_DENGAN_NIK)
+        ->and(DB::table('employees')->value($rusak))->toBe($sandiLain)
+        ->and(pesanNpwp([$lain => '9971084508900053'], $karyawan->fresh()))->toBeNull()
+        ->and($karyawan->fresh()->{$lain})->toBe('9971084508900053')
+        // Yang rusak bisa ditimpa, juga dengan nomor yang sama.
+        ->and(pesanNpwp([$rusak => $nomor[$rusak]], $karyawan->fresh()))->toBeNull()
+        ->and($karyawan->fresh()->{$rusak})->toBe($nomor[$rusak]);
+})->with(['NIK rusak' => ['nik', 'npwp_number'], 'NPWP rusak' => ['npwp_number', 'nik']]);
+
 it('menolak nomor pengisi di kolom NPWP dan NIK, juga untuk orang pertama yang memakainya', function (string $ketikan) {
     $wna = Employee::factory()->foreigner()->create();
 
