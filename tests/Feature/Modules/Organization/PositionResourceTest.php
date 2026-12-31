@@ -12,10 +12,12 @@ use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Models\LegalEntityPosition;
 use App\Modules\Organization\Models\Position;
 use App\Modules\Organization\Models\PositionGrade;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 use Tests\Feature\PeramburUji;
 
 beforeEach(function () {
+    $this->travelTo('2027-03-10 12:00:00');
     [$this->satu, $this->dua, $this->tiga] = array_map(fn (string $nama) => LegalEntity::factory()->create(['name' => $nama]), ['Badan Satu', 'Badan Dua', 'Badan Tiga']);
     [$this->rendah, $this->tinggi] = array_map(fn (int $urutan) => JobGrade::factory()->create(['name' => "Golongan {$urutan}", 'rank' => $urutan]), [1, 2]);
     $this->jabatan = PositionGrade::factory()->for($this->rendah)->for(Position::factory()->state(['name' => 'Uji Satu']))->create()->position;
@@ -41,8 +43,8 @@ it('menambah jabatan beserta golongan pertama dan badan hukumnya, lalu mengubahn
     $browser->panggil(EditPosition::class, 'save', ['data.name' => 'Uji Baru', 'data.legal_entity_ids' => [(string) $this->satu->id, (string) $this->tiga->id]])
         ->assertJsonPath('components.0.effects.redirect', url('/admin/jabatan'));
 
-    $browser->buka('/admin/jabatan')->assertOk()->assertSeeTextInOrder(['Nama', 'Dipakai di', 'Status',
-        'Uji Baru', 'Badan Satu', 'Badan Tiga', 'Aktif', 'Ubah', 'Uji Satu', 'Belum dipakai', 'Aktif', 'Ubah']);
+    $browser->buka('/admin/jabatan')->assertOk()->assertSeeTextInOrder(['Nama', 'Golongan sekarang', 'Dipakai di', 'Status',
+        'Uji Baru', 'Belum berlaku', 'Badan Satu', 'Badan Tiga', 'Aktif', 'Ubah', 'Uji Satu', 'Golongan 1', 'Belum dipakai', 'Aktif', 'Ubah']);
     $lepas = LegalEntityPosition::query()->where(['legal_entity_id' => $this->dua->id, 'position_id' => $baru->id])->sole();
     expect($milikLain->fresh()->is_active)->toBeTrue()->and(AlatUjiOrganisasi::riwayat($baru))->toEqual([
         ['created', [], ['name' => 'Uji Dua', 'is_active' => true]], ['updated', ['name' => 'Uji Dua'], ['name' => 'Uji Baru']],
@@ -78,6 +80,20 @@ it('tidak menyimpan jabatannya bila badan hukumnya ditolak', function () {
 
     expect($browser->galat(CreatePosition::class))->toBe(['data.legal_entity_ids' => ['Badan hukum ini nonaktif atau sudah dihapus, jadi tidak bisa dipakai untuk perubahan baru.']])
         ->and(Position::query()->count())->toBe(1);
+});
+
+it('membaca golongan sekarang menurut hari ini di WIT, dalam satu query untuk semua baris', function () {
+    PositionGrade::factory()->for($this->tinggi)->for($this->jabatan)->create(['effective_from' => '2027-03-11']);
+    PositionGrade::factory()->count(3)->create();
+    $this->travelTo('2027-03-10 14:59:59');
+    $browser = ($this->masuk)('ViewAny');
+    $browser->buka('/admin/jabatan')->assertSeeTextInOrder(['Uji Satu', 'Golongan 1']);
+
+    // Pukul 00.00 WIT tanggal 11.
+    $this->travelTo('2027-03-10 15:00:00');
+    DB::enableQueryLog();
+    $browser->buka('/admin/jabatan')->assertSeeTextInOrder(['Uji Satu', 'Golongan 2']);
+    expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], '"position_grades"')))->toHaveCount(1);
 });
 
 it('tidak menimpa perubahan orang lain sesudah halamannya dibuka', function () {
