@@ -6,9 +6,10 @@ sesi. Penjelasan untuk manusia ada di `README.md`.
 
 ## Keadaan repo sekarang
 
-Kerangka aplikasi Laravel 13 ada di akar repo. Modul Core berisi layanan bersama di bawah. Belum ada
-panel Filament, login, dan peran. Semuanya dikerjakan lewat issue tersendiri. Bagian ini bisa
-tertinggal, jadi cek isi `app/Modules/` sebelum membuat sesuatu yang baru.
+Kerangka aplikasi Laravel 13 ada di akar repo. Panel admin Filament di `/admin`, login dua langkah,
+dan peran sudah ada. Modul Core berisi layanan bersama di bawah. Modul yang belum ada di `app/Modules/`
+dikerjakan lewat issue tersendiri. Bagian ini bisa tertinggal, jadi cek isi folder itu sebelum membuat
+sesuatu yang baru.
 
 Layanan Core yang dipakai semua modul. Jangan membuat versi sendiri:
 
