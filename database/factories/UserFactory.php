@@ -51,6 +51,12 @@ class UserFactory extends Factory
         return $this->afterCreating(fn (User $user) => $user->assignRole(Role::findOrCreate($name)));
     }
 
+    /** Akun yang sudah ditutup, jadi tidak bisa login. */
+    public function closed(): static
+    {
+        return $this->state(fn (array $attributes) => ['closed_at' => now()]);
+    }
+
     /** Pengguna yang sudah memasang login dua langkah. Kode pemulihan disimpan sebagai hash, sama seperti Filament. */
     public function withAppAuthentication(): static
     {

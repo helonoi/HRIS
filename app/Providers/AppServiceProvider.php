@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Auth\OpenAccountProvider;
 use App\Modules\Core\Encryption\CleanPostgresConnection;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -21,6 +24,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Auth::provider('open-accounts', fn (Application $app, array $config) => new OpenAccountProvider($app->make('hash'), $config['model']));
     }
 }

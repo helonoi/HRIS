@@ -63,7 +63,8 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // Menolak akun yang ditutup. Driver bawaan `eloquent` meloloskannya.
+            'driver' => 'open-accounts',
             'model' => env('AUTH_MODEL', User::class),
         ],
 

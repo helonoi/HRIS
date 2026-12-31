@@ -4,6 +4,7 @@
 
 use App\Filament\Auth\EditProfile;
 use App\Models\User;
+use App\Modules\Core\Actions\SwitchAccount;
 use App\Modules\Core\Contracts\FileVault;
 use App\Modules\Core\Models\File;
 use Illuminate\Database\Eloquent\Model;
@@ -66,6 +67,15 @@ test('login dua langkah yang dicabut langsung menutup berkas', function () {
     $browser->buka("/berkas/{$this->uuid}")->assertRedirect(PeramburUji::PEMASANGAN);
     expect(DB::table('access_logs')->count())->toBe(0);
 });
+
+test('akun yang ditutup langsung kehilangan akses berkas', function (string $akhiran) {
+    $browser = new PeramburUji($this)->masuk($this->user);
+    $browser->buka("/berkas/{$this->uuid}{$akhiran}")->assertOk();
+    app(SwitchAccount::class)->handle($this->user, open: false);
+
+    $browser->buka("/berkas/{$this->uuid}{$akhiran}")->assertForbidden();
+    expect(DB::table('access_logs')->count())->toBe(1);
+})->with('alamat login berkas');
 
 test('tamu tetap ditolak, bukan diarahkan', function (string $akhiran) {
     new PeramburUji($this)->buka("/berkas/{$this->uuid}{$akhiran}")->assertForbidden();

@@ -34,4 +34,9 @@ enum AuditEvent: string
 
     /** Izin sebuah peran ditambah atau dicabut. Nama izin yang ditambah dan dicabut ikut tercatat. */
     case RolePermissionsChanged = 'izin_peran_diganti';
+
+    /** Akun login ditutup, sehingga tidak bisa masuk dan sesinya berhenti. Perannya tidak berubah. */
+    case AccountClosed = 'akun_ditutup';
+
+    case AccountOpened = 'akun_dibuka';
 }
