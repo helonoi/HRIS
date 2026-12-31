@@ -20,7 +20,7 @@ use Tests\Feature\Modules\Organization\AlatUjiPenempatan;
 
 /*
  * Penugasan sementara. Orangnya aktif sejak 1 Januari 2026 di jabatan bergolongan 10, lalu bertugas di jabatan bergolongan
- * 20 dari 1 sampai 31 Maret.
+ * 20 dari 1 sampai 31 Maret. Memindahkan tanggal selesai dan keluar di tengahnya diuji di MoveTemporaryAssignmentEndTest.
  */
 
 beforeEach(function () {

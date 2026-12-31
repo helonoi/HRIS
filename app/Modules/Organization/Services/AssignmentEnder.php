@@ -31,6 +31,13 @@ final class AssignmentEnder
             DB::statement('LOCK TABLE employee_assignments IN SHARE ROW EXCLUSIVE MODE');
             $rows = EmployeeAssignment::query()->where('employee_id', $employee->id)->whereNull('voided_at')->orderBy('effective_from')->get();
             $last = $rows->last() ?? throw new AssignmentRejected('Karyawan ini belum punya penempatan.');
+            $return = null;
+
+            // Ia tidak pernah kembali dari penugasan sementaranya, jadi baris kembalinya ikut batal.
+            if ($last->effective_from >= $from && TemporaryAssignments::isReturn($last)) {
+                $return = $rows->pop();
+                $last = $rows->last();
+            }
 
             $cancelled = $status === AssignmentStatus::DidNotJoin;
             // Mundur sebelum onboarding pertamanya mulai, jadi tidak pernah bekerja satu hari pun.
@@ -55,8 +62,11 @@ final class AssignmentEnder
                 $last->forceFill(['voided_at' => now()])->save();
             }
 
+            // Waktunya sama persis, supaya TemporaryAssignments::settle() mengenali baris kembali mana yang batal karena ini.
+            $now = now();
+            $return?->forceFill(['voided_at' => $now])->save();
             $end = (new EmployeeAssignment)->forceFill([
-                'employee_id' => $employee->id, 'effective_from' => $from->format('Y-m-d'), 'status' => $status, 'recorder_id' => $recorder->id,
+                'employee_id' => $employee->id, 'effective_from' => $from->format('Y-m-d'), 'status' => $status, 'recorder_id' => $recorder->id, 'created_at' => $now,
             ]);
             $end->save();
             event(new AssignmentChanged($employee->id, $end->effective_from));
