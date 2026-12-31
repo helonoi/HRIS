@@ -335,7 +335,7 @@ it('mencatat pelaku dan IP, tanpa isi URL maupun user agent', function () {
         ->get('/uji-audit/'.NIK_UJI_AUDIT.'?nik='.NIK_UJI_AUDIT, ['User-Agent' => "A\0B\xFF".NIK_UJI_AUDIT])->assertOk();
 
     expect((array) DB::table('audits')->sole())->toMatchArray(['user_type' => User::class, 'user_id' => $pelaku->id,
-        'auditable_type' => ModelUjiAudit::class, 'auditable_id' => ModelUjiAudit::query()->sole()->id, 'ip_address' => '2001:db8::7', 'context' => null])
+        'auditable_type' => ModelUjiAudit::class, 'auditable_id' => ModelUjiAudit::query()->sole()->id, 'ip_address' => '2001:db8::7', 'context' => 'uji-audit/{nik}'])
         ->and(teksAudit())->not->toContain((string) NIK_UJI_AUDIT);
 });
 
