@@ -59,6 +59,12 @@ final class EmployeeAssignment extends Model implements Auditable
         return $this->belongsTo(self::class, 'corrects_id');
     }
 
+    /** Database menjamin jabatan asli hanya terisi pada penugasan sementara. */
+    public function isTemporary(): bool
+    {
+        return $this->original_position_id !== null;
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

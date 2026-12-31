@@ -19,6 +19,7 @@ use App\Modules\Organization\Models\EmployeeAssignment;
 use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Models\Position;
 use App\Modules\Organization\Services\AssignmentVoider;
+use App\Modules\Organization\Services\TemporaryAssignments;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -60,6 +61,11 @@ final readonly class CorrectEmployeeAssignment
                 throw new AssignmentRejected('Keluar dan batal bergabung tidak bisa dikoreksi di sini. Batalkan, lalu catat ulang lewat prosesnya sendiri.');
             }
 
+            if ($voided->isTemporary()) {
+                throw new AssignmentRejected('Penugasan sementara tidak bisa dikoreksi di sini. Ubah tanggal selesainya, atau batalkan lalu catat ulang.');
+            }
+
+            TemporaryAssignments::settle($voided);
             $snapshot = $this->save->handle(
                 Employee::query()->findOrFail($voided->employee_id), $effectiveFrom, $status, $legalEntity, $branch, $department, $position,
                 AssignmentReason::query()->findOrFail($voided->reason_id), $recorder, seenAssignmentId: null, confirmedThrough: $confirmedThrough, manager: $manager, corrected: $voided,

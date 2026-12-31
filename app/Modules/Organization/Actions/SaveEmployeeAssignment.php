@@ -25,6 +25,8 @@ use App\Modules\Organization\Services\AssignmentRules;
 use App\Modules\Organization\Services\EffectiveDate;
 use App\Modules\Organization\Services\ManagerChain;
 use App\Modules\Organization\Services\MasterData;
+use App\Modules\Organization\Services\TemporaryAssignments;
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +56,8 @@ final readonly class SaveEmployeeAssignment
      *                                              tidak disentuh disalin dari baris ini.
      * @param  bool  $rejoining  Hanya untuk RejoinEmployee: menyusul tanggal keluar atau batal bergabung. $seenAssignmentId
      *                           tidak dipakai, karena yang diperiksa adalah statusnya.
+     * @param  bool  $temporary  Hanya untuk SaveTemporaryAssignment: kembali ke penempatan semula sesudah $confirmedThrough,
+     *                           yang wajib diisi.
      * @return AssignmentSnapshot Penempatan yang baru disimpan, beserta rentang tanggalnya.
      *
      * @throws AssignmentRangeUnconfirmed Rentang tanggalnya berbeda dari yang dikonfirmasi. Tidak ada yang tersimpan.
@@ -76,12 +80,15 @@ final readonly class SaveEmployeeAssignment
         Employee|ManagerOption $manager = ManagerOption::Unchanged,
         ?EmployeeAssignment $corrected = null,
         bool $rejoining = false,
+        bool $temporary = false,
     ): AssignmentSnapshot {
         $day = EffectiveDate::day($effectiveFrom);
         $confirmedDay = $confirmedThrough === null ? null : EffectiveDate::day($confirmedThrough);
+        // Null untuk selain penugasan sementara.
+        $returnsOn = $temporary ? CarbonImmutable::parse($confirmedDay ?? throw new InvalidArgumentException('Tanggal selesai penugasan sementara wajib diisi.'))->addDay() : null;
 
         try {
-            return DB::transaction(function () use ($employee, $effectiveFrom, $day, $status, $legalEntity, $branch, $department, $position, $reason, $recorder, $seenAssignmentId, $confirmedDay, $manager, $corrected, $rejoining): AssignmentSnapshot {
+            return DB::transaction(function () use ($employee, $effectiveFrom, $day, $status, $legalEntity, $branch, $department, $position, $reason, $recorder, $seenAssignmentId, $confirmedDay, $manager, $corrected, $rejoining, $returnsOn): AssignmentSnapshot {
                 // Harus perintah pertama, supaya semua yang dibaca sesudahnya sudah memuat perubahan orang sebelumnya.
                 // Seluruh tabelnya, bukan satu karyawan, karena lingkaran atasan melibatkan banyak orang. Pembaca tidak menunggu.
                 DB::statement('LOCK TABLE employee_assignments IN SHARE ROW EXCLUSIVE MODE');
@@ -97,6 +104,8 @@ final readonly class SaveEmployeeAssignment
                 }
 
                 self::checkReplaced($replaced, $next, $day, $seenAssignmentId, $corrected, $rejoining);
+                $returnsOn === null ? TemporaryAssignments::requireNone($replaced, $next)
+                    : TemporaryAssignments::requireAllowed($replaced, $next, CarbonImmutable::parse($day), $returnsOn);
 
                 // Selanjutnya diperiksa seperti penempatan pertama, tanpa membandingkannya dengan masa kerja sebelumnya.
                 if ($rejoining) {
@@ -111,7 +120,10 @@ final readonly class SaveEmployeeAssignment
                 }
 
                 // Untuk koreksi, perubahan berikutnya diperiksa AssignmentVoider sesudah penggantinya tersimpan.
-                AssignmentRules::checkStatus($status, $currentReason->code, $replaced, $corrected === null ? $next : null);
+                if ($returnsOn === null) {
+                    AssignmentRules::checkStatus($status, $currentReason->code, $replaced, $corrected === null ? $next : null);
+                }
+
                 MasterData::requireActiveUnit($legalEntity, $branch, $department, $position);
 
                 if ($manager instanceof Employee) {
@@ -139,6 +151,10 @@ final readonly class SaveEmployeeAssignment
                     throw new AssignmentRejected('Tidak ada yang berubah dari penempatan sebelumnya.');
                 }
 
+                if ($returnsOn !== null) {
+                    $change->setAttribute('original_position_id', $replaced?->position_id);
+                }
+
                 // Selama penugasan sementara, golongannya mengikuti jabatan asli.
                 $oldPositionId = $replaced->original_position_id ?? $replaced->position_id ?? $position->id;
                 $grades = $this->positionGrades->gradesFor([$position->id, $oldPositionId], $effectiveFrom);
@@ -157,11 +173,16 @@ final readonly class SaveEmployeeAssignment
 
                 $through = $next?->effective_from->subDay();
 
-                if ($through?->format('Y-m-d') !== $confirmedDay) {
+                if ($returnsOn === null && $through?->format('Y-m-d') !== $confirmedDay) {
                     throw new AssignmentRangeUnconfirmed($change->effective_from, $through);
                 }
 
                 $change->save();
+
+                if ($returnsOn !== null && $replaced !== null) {
+                    TemporaryAssignments::saveReturn($replaced, $returnsOn, $recorder->id);
+                }
+
                 ManagerChain::requireNoLoop($employee->id);
                 event(new AssignmentChanged($employee->id, min($change->effective_from, $corrected->effective_from ?? $change->effective_from)));
 
