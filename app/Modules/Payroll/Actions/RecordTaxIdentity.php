@@ -20,6 +20,9 @@ use InvalidArgumentException;
 /**
  * Mencatat status identitas pajak karyawan mulai tanggal tertentu, sampai catatan berikutnya. Pemeriksaan ulang yang
  * hasilnya sama juga dicatat sebagai baris baru. Internal modul Payroll.
+ *
+ * Statusnya dicocokkan dengan NIK dan NPWP sekarang, kecuali sampai hari ini sudah digantikan catatan lain. Status lama
+ * yang baru dicatat belakangan tidak bisa dicocokkan, karena NIK dan NPWP tidak menyimpan riwayat.
  */
 final readonly class RecordTaxIdentity
 {
@@ -28,13 +31,14 @@ final readonly class RecordTaxIdentity
     /**
      * @param  DateTimeInterface  $effectiveFrom  Boleh sudah lewat atau belum tiba, dan tidak dibandingkan dengan $checkedOn.
      * @param  DateTimeInterface  $checkedOn  Hari HR melihat buktinya.
+     * @param  DateTimeInterface  $today  Menentukan apakah status ini sudah digantikan catatan lain. Tidak dipakai untuk memeriksa $checkedOn.
      *
      * @throws TaxIdentityRejected Statusnya "belum diperiksa" atau tidak cocok dengan data karyawannya, tanggal periksanya di masa depan, atau tanggal berlakunya sudah dipakai catatan lain.
      * @throws InvalidArgumentException Tanggal membawa jam selain 00:00:00.
      */
-    public function handle(Employee $employee, TaxIdentityStatus $status, DateTimeInterface $effectiveFrom, DateTimeInterface $checkedOn, User $recorder): TaxIdentityRecord
+    public function handle(Employee $employee, TaxIdentityStatus $status, DateTimeInterface $effectiveFrom, DateTimeInterface $checkedOn, User $recorder, DateTimeInterface $today): TaxIdentityRecord
     {
-        [$effectiveDay, $checkedDay] = [CalendarDay::of($effectiveFrom), CalendarDay::of($checkedOn)];
+        [$effectiveDay, $checkedDay, $todayDay] = [CalendarDay::of($effectiveFrom), CalendarDay::of($checkedOn), CalendarDay::of($today)];
 
         if ($status === TaxIdentityStatus::Unchecked) {
             throw new TaxIdentityRejected('"Belum diperiksa" bukan hasil pemeriksaan. Pilih status lain.');
@@ -46,13 +50,13 @@ final readonly class RecordTaxIdentity
         }
 
         try {
-            return DB::transaction(function () use ($employee, $status, $effectiveDay, $checkedDay, $recorder): TaxIdentityRecord {
+            return DB::transaction(function () use ($employee, $status, $effectiveDay, $checkedDay, $recorder, $todayDay): TaxIdentityRecord {
                 // Harus perintah pertama, supaya NIK atau NPWP tidak dikosongkan antara pemeriksaan dan penyimpanan.
                 // Hanya id-nya yang diambil, karena Payroll tidak membaca nomornya.
                 $employeeId = Employee::query()->lock('for no key update')->findOrFail($employee->id, ['id'])->id;
                 $missing = $status->missingNumber($this->identities->presenceOf([$employeeId])[$employeeId]);
 
-                if ($missing !== null) {
+                if ($missing !== null && ! $this->isReplaced($employeeId, $effectiveDay, $todayDay)) {
                     throw new TaxIdentityRejected("Status ini tidak cocok, karena {$missing} karyawan ini kosong. Lengkapi {$missing}-nya, atau pilih status lain.");
                 }
 
@@ -69,5 +73,12 @@ final readonly class RecordTaxIdentity
                 ? new TaxIdentityRejected('Status identitas pajak karyawan ini sudah dicatat untuk tanggal berlaku yang sama. Koreksi catatan yang sudah ada.')
                 : $exception;
         }
+    }
+
+    /** Apakah ada catatan lain yang mulai berlaku sesudah status ini, paling lambat hari ini. */
+    private function isReplaced(int $employeeId, string $effectiveDay, string $todayDay): bool
+    {
+        return TaxIdentityRecord::query()->where('employee_id', $employeeId)->whereNull('voided_at')
+            ->where('effective_from', '>', $effectiveDay)->where('effective_from', '<=', $todayDay)->exists();
     }
 }

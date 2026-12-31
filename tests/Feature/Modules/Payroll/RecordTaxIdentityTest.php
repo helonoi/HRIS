@@ -15,15 +15,15 @@ use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
 beforeEach(fn () => $this->travelTo('2027-03-15 03:00:00'));
 
-function catatIdentitasPajak(Employee $karyawan, TaxIdentityStatus $status, string $berlaku = '2027-01-01', string $diperiksa = '2027-03-10'): TaxIdentityRecord
+function catatIdentitasPajak(Employee $karyawan, TaxIdentityStatus $status, string $berlaku = '2027-01-01', string $diperiksa = '2027-03-10', string $hariIni = '2027-03-15'): TaxIdentityRecord
 {
-    return app(RecordTaxIdentity::class)->handle($karyawan, $status, new DateTimeImmutable($berlaku), new DateTimeImmutable($diperiksa), User::factory()->create());
+    return app(RecordTaxIdentity::class)->handle($karyawan, $status, new DateTimeImmutable($berlaku), new DateTimeImmutable($diperiksa), User::factory()->create(), new DateTimeImmutable($hariIni));
 }
 
 it('menyimpan tanggal berlaku, tanggal periksa, dan pencatatnya, lalu mencatatnya di riwayat perubahan', function (string $zona) {
     [$karyawan, $pencatat] = [Employee::factory()->create(), User::factory()->create()];
     $tanggal = fn (string $hari): DateTimeImmutable => new DateTimeImmutable($hari, new DateTimeZone($zona));
-    $catatan = app(RecordTaxIdentity::class)->handle($karyawan, TaxIdentityStatus::RegisteredNik, $tanggal('2027-04-01'), $tanggal('2027-03-10'), $pencatat);
+    $catatan = app(RecordTaxIdentity::class)->handle($karyawan, TaxIdentityStatus::RegisteredNik, $tanggal('2027-04-01'), $tanggal('2027-03-10'), $pencatat, $tanggal('2027-03-15'));
 
     $isi = ['employee_id' => $karyawan->id, 'effective_from' => '2027-04-01', 'status' => 'registered_nik', 'checked_on' => '2027-03-10', 'recorder_id' => $pencatat->id];
     expect((array) DB::table('tax_identity_records')->sole())->toBe(['id' => $catatan->id, ...$isi, 'voided_at' => null, 'created_at' => '2027-03-15 03:00:00+00'])
@@ -69,6 +69,27 @@ it('menolak status yang nomornya kosong di data karyawan, dan menerimanya bila t
     ],
 ]);
 
+it('menerima status lama yang nomornya sekarang kosong, hanya bila sudah digantikan catatan lain', function () {
+    $wna = Employee::factory()->foreigner()->create(['nik' => '9971064506900058']);
+    $catat = fn (string $berlaku, string $hariIni) => catatIdentitasPajak($wna, TaxIdentityStatus::OwnNpwp, $berlaku, hariIni: $hariIni);
+    catatIdentitasPajak($wna, TaxIdentityStatus::RegisteredNik, '2027-03-15');
+
+    // Penggantinya baru berlaku besok, atau berlaku sebelum status yang dicatat.
+    foreach ([['2027-02-01', '2027-03-14'], ['2027-03-16', '2027-03-20']] as [$berlaku, $hariIni]) {
+        expect(fn () => $catat($berlaku, $hariIni))->toThrow(TaxIdentityRejected::class, 'NPWP karyawan ini kosong.');
+    }
+
+    expect($catat('2027-02-01', '2027-03-15')->fresh()->status)->toBe(TaxIdentityStatus::OwnNpwp);
+});
+
+it('tidak menganggap status digantikan oleh catatan yang dibatalkan atau milik karyawan lain saat mencatat', function () {
+    $karyawan = Employee::factory()->create();
+    TaxIdentityRecord::factory()->for($karyawan)->voided()->create(['effective_from' => '2027-02-01']);
+    TaxIdentityRecord::factory()->create(['effective_from' => '2027-02-01']);
+
+    expect(fn () => catatIdentitasPajak($karyawan, TaxIdentityStatus::OwnNpwp))->toThrow(TaxIdentityRejected::class, 'NPWP karyawan ini kosong.');
+});
+
 it('memakai data karyawan yang tersimpan, bukan yang ada di model basi', function () {
     $basi = Employee::factory()->foreigner()->withNpwp()->create();
     Employee::query()->findOrFail($basi->id)->forceFill(['npwp_number' => null])->save();
@@ -85,10 +106,14 @@ it('menolak mencatat "belum diperiksa"', function () {
         ->toThrow(TaxIdentityRejected::class, '"Belum diperiksa" bukan hasil pemeriksaan. Pilih status lain.');
 });
 
-it('menolak tanggal yang membawa jam', function (string $berlaku, string $diperiksa) {
-    expect(fn () => catatIdentitasPajak(Employee::factory()->create(), TaxIdentityStatus::RegisteredNik, $berlaku, $diperiksa))
+it('menolak tanggal yang membawa jam', function (string $berlaku, string $diperiksa, string $hariIni) {
+    expect(fn () => catatIdentitasPajak(Employee::factory()->create(), TaxIdentityStatus::RegisteredNik, $berlaku, $diperiksa, $hariIni))
         ->toThrow(InvalidArgumentException::class, 'Tanggal tidak boleh membawa jam: 2027-03-10 07:00:00');
-})->with([['2027-03-10 07:00:00', '2027-03-10'], ['2027-03-10', '2027-03-10 07:00:00']]);
+})->with([
+    ['2027-03-10 07:00:00', '2027-03-10', '2027-03-10'],
+    ['2027-03-10', '2027-03-10 07:00:00', '2027-03-10'],
+    ['2027-03-10', '2027-03-10', '2027-03-10 07:00:00'],
+]);
 
 it('mencatat pemeriksaan ulang yang hasilnya sama sebagai baris baru', function () {
     $karyawan = Employee::factory()->create();
@@ -140,7 +165,7 @@ it('tidak mengirim atau menampilkan NIK dan NPWP, maupun bentuk terenkripsinya, 
     });
 
     $koreksi = fn (TaxIdentityRecord $salah): TaxIdentityRecord => app(CorrectTaxIdentity::class)
-        ->handle($salah, TaxIdentityStatus::RegisteredNik, new DateTimeImmutable('2027-01-01'), new DateTimeImmutable('2027-03-10'), User::factory()->create());
+        ->handle($salah, TaxIdentityStatus::RegisteredNik, new DateTimeImmutable('2027-01-01'), new DateTimeImmutable('2027-03-10'), User::factory()->create(), new DateTimeImmutable('2027-03-15'));
     $catatan = catatIdentitasPajak($karyawan, TaxIdentityStatus::OwnNpwp);
     $pengganti = $koreksi($catatan);
 

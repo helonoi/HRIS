@@ -26,12 +26,12 @@ beforeEach(function () {
 function catatOrangKedua(string $status, string $berlaku): string
 {
     return "app(App\Modules\Payroll\Actions\RecordTaxIdentity::class)->handle(App\Modules\Organization\Models\Employee::sole(),
-        App\Modules\Payroll\Enums\TaxIdentityStatus::{$status}, new DateTimeImmutable('{$berlaku}'), new DateTimeImmutable('2026-12-01'), App\Models\User::sole());";
+        App\Modules\Payroll\Enums\TaxIdentityStatus::{$status}, new DateTimeImmutable('{$berlaku}'), new DateTimeImmutable('2026-12-01'), App\Models\User::sole(), new DateTimeImmutable('2026-12-31'));";
 }
 
 it('menolak catatan kedua di tanggal berlaku yang sama bila dua orang menyimpan bersamaan', function () {
     $hasil = AlatUjiOrganisasi::bersamaan(
-        fn () => app(RecordTaxIdentity::class)->handle($this->karyawan, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-01-01'), new DateTimeImmutable('2026-12-01'), $this->pencatat),
+        fn () => app(RecordTaxIdentity::class)->handle($this->karyawan, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-01-01'), new DateTimeImmutable('2026-12-01'), $this->pencatat, new DateTimeImmutable('2026-12-31')),
         catatOrangKedua('NoValidIdentity', '2027-01-01'),
     );
 
@@ -53,13 +53,13 @@ it('menolak status yang nomornya sedang dikosongkan orang lain', function (strin
 function koreksiOrangKedua(string $salah, string $berlaku): string
 {
     return "app(App\Modules\Payroll\Actions\CorrectTaxIdentity::class)->handle(App\Modules\Payroll\Models\TaxIdentityRecord::where('effective_from', '{$salah}')->sole(),
-        App\Modules\Payroll\Enums\TaxIdentityStatus::NoValidIdentity, new DateTimeImmutable('{$berlaku}'), new DateTimeImmutable('2026-12-01'), App\Models\User::sole());";
+        App\Modules\Payroll\Enums\TaxIdentityStatus::NoValidIdentity, new DateTimeImmutable('{$berlaku}'), new DateTimeImmutable('2026-12-01'), App\Models\User::sole(), new DateTimeImmutable('2026-12-31'));";
 }
 
 it('menolak koreksi kedua atas catatan yang sama bila dua orang mengoreksi bersamaan', function () {
     $salah = TaxIdentityRecord::factory()->for($this->karyawan)->create(['recorder_id' => $this->pencatat]);
     $hasil = AlatUjiOrganisasi::bersamaan(
-        fn () => app(CorrectTaxIdentity::class)->handle($salah, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-01-15'), new DateTimeImmutable('2026-12-01'), $this->pencatat),
+        fn () => app(CorrectTaxIdentity::class)->handle($salah, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-01-15'), new DateTimeImmutable('2026-12-01'), $this->pencatat, new DateTimeImmutable('2026-12-31')),
         koreksiOrangKedua('2027-01-01', '2027-01-20'),
     );
 
@@ -74,7 +74,7 @@ it('menunggu koreksi lain untuk karyawan yang sama, lalu bisa memakai tanggal ya
     TaxIdentityRecord::factory()->create([...$isi, 'effective_from' => '2027-02-01']);
 
     $hasil = AlatUjiOrganisasi::bersamaan(
-        fn () => app(CorrectTaxIdentity::class)->handle($januari, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-03-01'), new DateTimeImmutable('2026-12-01'), $this->pencatat),
+        fn () => app(CorrectTaxIdentity::class)->handle($januari, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-03-01'), new DateTimeImmutable('2026-12-01'), $this->pencatat, new DateTimeImmutable('2026-12-31')),
         koreksiOrangKedua('2027-02-01', '2027-01-01'),
     );
 
