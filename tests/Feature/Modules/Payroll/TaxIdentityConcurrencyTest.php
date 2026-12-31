@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Modules\Organization\Actions\SaveEmployee;
 use App\Modules\Organization\Models\Employee;
+use App\Modules\Payroll\Actions\CorrectTaxIdentity;
 use App\Modules\Payroll\Actions\RecordTaxIdentity;
 use App\Modules\Payroll\Enums\TaxIdentityStatus;
 use App\Modules\Payroll\Models\TaxIdentityRecord;
@@ -47,3 +48,37 @@ it('menolak status yang nomornya sedang dikosongkan orang lain', function (strin
     expect($hasil)->toStartWith("TaxIdentityRejected 0 Status ini tidak cocok, karena {$nomor} karyawan ini kosong.")
         ->and(TaxIdentityRecord::query()->count())->toBe(0);
 })->with([['nik', 'RegisteredNik', 'NIK'], ['npwp_number', 'OwnNpwp', 'NPWP']]);
+
+/** Kode PHP orang kedua untuk mengoreksi catatan yang berlaku mulai $salah. */
+function koreksiOrangKedua(string $salah, string $berlaku): string
+{
+    return "app(App\Modules\Payroll\Actions\CorrectTaxIdentity::class)->handle(App\Modules\Payroll\Models\TaxIdentityRecord::where('effective_from', '{$salah}')->sole(),
+        App\Modules\Payroll\Enums\TaxIdentityStatus::NoValidIdentity, new DateTimeImmutable('{$berlaku}'), new DateTimeImmutable('2026-12-01'), App\Models\User::sole());";
+}
+
+it('menolak koreksi kedua atas catatan yang sama bila dua orang mengoreksi bersamaan', function () {
+    $salah = TaxIdentityRecord::factory()->for($this->karyawan)->create(['recorder_id' => $this->pencatat]);
+    $hasil = AlatUjiOrganisasi::bersamaan(
+        fn () => app(CorrectTaxIdentity::class)->handle($salah, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-01-15'), new DateTimeImmutable('2026-12-01'), $this->pencatat),
+        koreksiOrangKedua('2027-01-01', '2027-01-20'),
+    );
+
+    expect($hasil)->toStartWith('TaxIdentityRejected 0 Catatan ini sudah dikoreksi orang lain.')
+        ->and(DB::table('tax_identity_records')->orderBy('id')->pluck('effective_from')->all())->toBe(['2027-01-01', '2027-01-15'])
+        ->and(DB::table('tax_identity_records')->whereNull('voided_at')->pluck('effective_from')->all())->toBe(['2027-01-15']);
+});
+
+it('menunggu koreksi lain untuk karyawan yang sama, lalu bisa memakai tanggal yang dilepasnya', function () {
+    $isi = ['employee_id' => $this->karyawan->id, 'recorder_id' => $this->pencatat->id];
+    $januari = TaxIdentityRecord::factory()->create([...$isi, 'effective_from' => '2027-01-01']);
+    TaxIdentityRecord::factory()->create([...$isi, 'effective_from' => '2027-02-01']);
+
+    $hasil = AlatUjiOrganisasi::bersamaan(
+        fn () => app(CorrectTaxIdentity::class)->handle($januari, TaxIdentityStatus::OwnNpwp, new DateTimeImmutable('2027-03-01'), new DateTimeImmutable('2026-12-01'), $this->pencatat),
+        koreksiOrangKedua('2027-02-01', '2027-01-01'),
+    );
+
+    expect($hasil)->toBe('DITERIMA')
+        ->and(DB::table('tax_identity_records')->whereNull('voided_at')->orderBy('effective_from')->pluck('status', 'effective_from')->all())
+        ->toBe(['2027-01-01' => 'no_valid_identity', '2027-03-01' => 'own_npwp']);
+});
