@@ -190,8 +190,11 @@ php artisan core:buka-akun nama@contoh.test
 ```
 
 Keduanya aman dijalankan ulang dan tercatat di `audits`, tetapi tanpa nama orang yang menjalankannya. Akun yang
-dibuka lagi dalam 2 jam bisa langsung memakai sesi lamanya. Akun karyawan yang keluar belum tertutup sendiri; itu
-dikerjakan di #125.
+dibuka lagi dalam 2 jam bisa langsung memakai sesi lamanya.
+
+Akun karyawan yang keluar tertutup sendiri sehari sesudah hari terakhir kerjanya, menurut zona waktu cabangnya.
+Penutupan itu terpisah dari perintah di atas: membatalkan tanggal keluarnya tidak membuka akun yang ditutup lewat
+perintah, dan `core:buka-akun` tidak membuka akun orang yang sudah keluar.
 
 ## Alamat reverse proxy di server
 
