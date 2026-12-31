@@ -24,6 +24,8 @@ use stdClass;
  */
 final readonly class DatabaseEmployeeAssignments implements EmployeeAssignments
 {
+    private const array WORKING = [AssignmentStatus::Onboarding, AssignmentStatus::Active];
+
     public function on(int $employeeId, DateTimeInterface $date): ?AssignmentSnapshot
     {
         return $this->forMany([$employeeId], $date)[$employeeId];
@@ -88,6 +90,50 @@ final readonly class DatabaseEmployeeAssignments implements EmployeeAssignments
         return array_column($rows, 'employee_id');
     }
 
+    public function approverFor(int $employeeId, DateTimeInterface $date): ?int
+    {
+        $day = EffectiveDate::day($date);
+
+        // `climb`: atasan langsung, lalu naik selama orangnya tidak bekerja. Jadi yang bekerja paling banyak satu, yaitu `found`.
+        $manager = DB::table('employees')->joinLateral($this->working('employees.id', $day), 'own')->where('employees.id', $employeeId)->select('own.manager_id');
+        $climb = DB::table('climb')->joinLateral($this->latest('climb.employee_id', $day)->whereIn('status', self::WORKING), 'last')
+            ->whereNotExists($this->working('climb.employee_id', $day))->select('last.manager_id');
+        $found = DB::table('climb')->whereExists($this->working('climb.employee_id', $day))->select('climb.employee_id');
+        // `above`: orang yang ditemukan dan semua atasannya. Karyawan ini ada di sana bila yang ditemukan dirinya atau bawahannya.
+        $above = DB::table('above')->joinLateral($this->working('above.employee_id', $day), 'own')->select('own.manager_id');
+
+        // UNION, bukan UNION ALL, supaya data yang melingkar pun berhenti.
+        $row = DB::selectOne("with recursive climb (employee_id) as ({$manager->toSql()} union {$climb->toSql()}),
+                found as ({$found->toSql()}),
+                above (employee_id) as (select employee_id from found union {$above->toSql()})
+            select (select employee_id from found where not exists (select from above where above.employee_id = employees.id)) as approver_id
+            from employees where id = ?",
+            [...$manager->getBindings(), ...$climb->getBindings(), ...$found->getBindings(), ...$above->getBindings(), $employeeId]);
+
+        return $row === null ? throw new InvalidArgumentException("Karyawan tidak ada: {$employeeId}") : $row->approver_id;
+    }
+
+    public function needingNewManager(DateTimeInterface $today): array
+    {
+        $day = EffectiveDate::day($today);
+        // Setiap penempatan berlaku sampai penempatan berikutnya, apa pun statusnya, jadi statusnya baru disaring sesudahnya.
+        $placements = DB::table('employee_assignments')->whereNull('voided_at')->select(['employee_id', 'manager_id', 'status'])
+            ->selectRaw('daterange(effective_from, lead(effective_from) over (partition by employee_id order by effective_from)) as days');
+        $working = DB::query()->fromSub($placements, 'placement')->whereIn('status', self::WORKING);
+
+        // Masa kosong digabung dulu per karyawan, supaya perubahan lain di tengahnya tidak menggeser hari pertamanya.
+        $rows = DB::select("with working as ({$working->toSql()}),
+                present as (select employee_id, range_agg(days) as days from working group by employee_id),
+                vacant as (select own.employee_id, unnest(range_agg(datemultirange(own.days) - coalesce(present.days, '{}'))) as days
+                    from working as own left join present on present.employee_id = own.manager_id
+                    where own.manager_id is not null group by own.employee_id)
+            select employee_id, min(lower(days)) as vacant_from from vacant where days && daterange(?, null)
+            group by employee_id order by vacant_from, employee_id", [...$working->getBindings(), $day]);
+
+        return array_map(fn (string $from): DateTimeImmutable => new DateTimeImmutable($from, new DateTimeZone('UTC')),
+            array_column($rows, 'vacant_from', 'employee_id'));
+    }
+
     public function employmentPeriods(int $employeeId): array
     {
         // Mulai dari karyawannya, supaya yang belum punya penempatan berbeda dari yang tidak ada.
@@ -141,12 +187,16 @@ final readonly class DatabaseEmployeeAssignments implements EmployeeAssignments
     /** Baris penempatan yang berlaku pada hari itu untuk karyawan di $employeeColumn. Kosong bila ia tidak bekerja. */
     private function working(string $employeeColumn, string $day): Builder
     {
-        $latest = DB::table('employee_assignments')->whereColumn('employee_id', $employeeColumn)
+        // Status diperiksa sesudah baris terakhirnya dipilih. Kalau sebelumnya, orang yang keluar kembali ke penempatan lamanya.
+        return DB::query()->fromSub($this->latest($employeeColumn, $day), 'latest')->whereIn('status', self::WORKING);
+    }
+
+    /** Baris terakhir sampai hari itu untuk karyawan di $employeeColumn, apa pun statusnya, termasuk keluar. */
+    private function latest(string $employeeColumn, string $day): Builder
+    {
+        return DB::table('employee_assignments')->whereColumn('employee_id', $employeeColumn)
             ->whereNull('voided_at')->where('effective_from', '<=', $day)
             ->orderByDesc('effective_from')->limit(1);
-
-        // Status diperiksa sesudah baris terakhirnya dipilih. Kalau sebelumnya, orang yang keluar kembali ke penempatan lamanya.
-        return DB::query()->fromSub($latest, 'latest')->whereIn('status', [AssignmentStatus::Onboarding, AssignmentStatus::Active]);
     }
 
     /** Golongan yang berlaku pada hari itu untuk baris `assignment`. */
