@@ -4,6 +4,8 @@
 
 use App\Modules\Core\Contracts\InvalidSensitiveValue;
 use App\Modules\Core\Contracts\SensitiveValue;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Symfony\Component\VarDumper\Cloner\VarCloner;
 use Symfony\Component\VarDumper\Dumper\CliDumper;
 
@@ -225,6 +227,33 @@ it('menolak dua nomor paspor atau izin tinggal dalam satu isian', function (Sens
     expect($jenis->normalize('X009912/3'))->toBe('X0099123')
         ->and($jenis->normalize('X00991/X009934'))->toBe('X00991X009934');
 })->with([SensitiveValue::Passport, SensitiveValue::ResidencePermit]);
+
+it('menolak dua nomor paspor atau izin tinggal yang baru terlihat setelah pemisahnya dibuang', function (SensitiveValue $jenis) {
+    expectDitolakNilaiSensitif($jenis, 'berisi lebih dari satu nomor, isi satu nomor saja', ['X00991-2 X00993-4', 'x0099.12 x009934', '00-99-12A00-99-34', 'X009912X009934']);
+
+    foreach (['X00991-2 X0099-3' => 'X009912X00993', 'X 0099-1234' => 'X00991234', '2C99-UJ 1234567-A' => '2C99UJ1234567A'] as $ketikan => $baku) {
+        expect($jenis->normalize($ketikan))->toBe($baku);
+    }
+})->with([SensitiveValue::Passport, SensitiveValue::ResidencePermit]);
+
+// Yang tersimpan dirapikan lagi saat index-nya diperiksa atau dihitung ulang. Satu yang ditolak membatalkan semuanya.
+it('menerima lagi hasil yang sudah dirapikan, tanpa mengubahnya', function (SensitiveValue $jenis) {
+    // Berbenih, supaya setiap putaran menguji ketikan yang sama. Kode wilayah 99 tidak ada.
+    $acak = new Randomizer(new Mt19937(228));
+    [$diterima, $berubah] = [0, []];
+
+    for ($putaran = 0; $putaran < 5000; $putaran++) {
+        $ketikan = '99'.$acak->getBytesFromString('0123456789012345678901234567890123456789AX-. /,', $acak->getInt(3, 32));
+        $hasil = $jenis->normalizeForSearch($ketikan);
+        $diterima += (int) ($hasil !== null);
+
+        if ($hasil !== $jenis->normalizeForSearch($hasil)) {
+            $berubah[] = $ketikan;
+        }
+    }
+
+    expect($diterima)->toBeGreaterThan(0)->and($berubah)->toBe([]);
+})->with(SensitiveValue::cases());
 
 it('menolak paspor dan izin tinggal yang bukan nomor atau disamarkan', function (SensitiveValue $jenis) {
     expectDitolakNilaiSensitif($jenis, 'tidak memuat angka', ['BELUM ADA', 'belum-ada', 'XXXXX']);

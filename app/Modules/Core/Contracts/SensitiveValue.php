@@ -78,6 +78,9 @@ enum SensitiveValue: string
         $reason = match (true) {
             // Dihitung dari teks asli, karena tanpa pemisah dua nomor menyatu menjadi satu nomor.
             in_array($this, [self::BankAccount, self::Passport, self::ResidencePermit], true) && self::holdsSeveralAccounts($value) => 'berisi lebih dari satu nomor, isi satu '.($this === self::BankAccount ? 'rekening' : 'nomor').' saja',
+            // Hasilnya juga, karena yang tersimpan dirapikan lagi saat index-nya dihitung ulang, dan satu yang ditolak
+            // membatalkan semuanya. Contohnya X00991-2 X00993-4, yang menjadi X009912X009934.
+            in_array($this, [self::Passport, self::ResidencePermit], true) && self::holdsSeveralAccounts($text) => 'berisi lebih dari satu nomor, isi satu nomor saja',
             in_array($this, [self::Nik, self::Npwp], true) && in_array($this->indexForm($text), self::PLACEHOLDERS, true) => $this === self::Nik
                 ? 'ini bukan NIK karyawan, isi NIK yang sebenarnya'
                 : 'ini bukan NPWP karyawan, kosongkan saja',
