@@ -31,4 +31,7 @@ enum AuditEvent: string
 
     /** Peran pengguna ditambah atau dicabut. Nama peran lama dan barunya ikut tercatat. */
     case RolesChanged = 'peran_diganti';
+
+    /** Izin sebuah peran ditambah atau dicabut. Nama izin yang ditambah dan dicabut ikut tercatat. */
+    case RolePermissionsChanged = 'izin_peran_diganti';
 }

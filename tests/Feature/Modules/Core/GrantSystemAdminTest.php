@@ -41,11 +41,16 @@ test('perintah memberi peran dengan izin yang tepat, dan aman dijalankan dua kal
     expect(Artisan::call('core:beri-system-admin', ['email' => 'siti@contoh.test']))->toBe(0)
         ->and(Artisan::output())->not->toContain('contoh.test', 'Siti');
 
-    $audit = DB::table('audits')->sole();
+    $audits = DB::table('audits')->orderBy('id')->get();
     expect($role->fresh()->permissions->pluck('name')->sort()->values()->all())->toBe(IZIN_SYSTEM_ADMIN)
         ->and($this->user->fresh()->getRoleNames()->all())->toBe([$role->name])
-        ->and([$audit->event, $audit->context, $audit->user_id])->toBe(['peran_diganti', 'core:beri-system-admin', null])
-        ->and(json_decode($audit->new_values, true))->toBe(['peran' => SystemRole::SystemAdmin->value]);
+        ->and($audits->map(fn (object $audit): array => [$audit->event, json_decode($audit->old_values, true), json_decode($audit->new_values, true)])->all())->toBe([
+            ['created', [], ['name' => SystemRole::SystemAdmin->value, 'guard_name' => 'web']],
+            ['izin_peran_diganti', ['izin_dicabut' => ''], ['izin_ditambah' => implode(', ', IZIN_SYSTEM_ADMIN)]],
+            ['peran_diganti', ['peran' => ''], ['peran' => SystemRole::SystemAdmin->value]],
+            ['izin_peran_diganti', ['izin_dicabut' => 'View:Employee'], ['izin_ditambah' => implode(', ', array_values(array_diff(IZIN_SYSTEM_ADMIN, ['View:Role'])))]],
+        ])
+        ->and($audits->map(fn (object $audit): array => [$audit->context, $audit->user_id])->unique()->all())->toBe([['core:beri-system-admin', null]]);
 });
 
 test('email yang tidak terdaftar gagal tanpa perubahan', function () {
