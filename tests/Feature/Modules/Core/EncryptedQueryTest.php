@@ -37,6 +37,12 @@ class ModelUjiKueriEnkripsi extends Model
     }
 }
 
+/** Laravel menyimpan model seperti ini lewat insertReturning() dan updateReturning(). */
+class ModelUjiKueriEnkripsiSegar extends ModelUjiKueriEnkripsi
+{
+    protected array $refreshes = ['jumlah'];
+}
+
 /** Tidak punya kolom terenkripsi. Kolom `nik` miliknya hanya kebetulan bernama sama. */
 class ModelUjiKantorEnkripsi extends Model
 {
@@ -163,6 +169,7 @@ it('menolak kolom terenkripsi di query sebelum apa pun dikirim', function (Closu
     'update polos dengan index yang benar' => fn (Builder $q) => $q->update(['nik' => NIK_KUERI_ENKRIPSI, 'nik_index' => indexKueriEnkripsi(NIK_KUERI_ENKRIPSI)]),
     'update dengan index polos' => fn (Builder $q) => $q->update(['nik' => new PiiCipher()->encrypt(NIK_KUERI_ENKRIPSI), 'nik_index' => NIK_KUERI_ENKRIPSI]),
     'updateFrom' => fn (Builder $q) => $q->updateFrom(['nik' => NIK_KUERI_ENKRIPSI]),
+    'updateReturning' => fn (Builder $q) => $q->toBase()->updateReturning(['nik' => NIK_KUERI_ENKRIPSI], ['id']),
     'increment lewat query' => fn (Builder $q) => $q->increment('jumlah', 1, ['nik' => NIK_KUERI_ENKRIPSI]),
     'increment mengosongkan lewat query' => fn (Builder $q) => $q->increment('jumlah', 1, ['nik' => null]),
     'increment di model yang belum disimpan' => fn () => new ModelUjiKueriEnkripsi()->increment('jumlah', 1, ['nik' => NIK_KUERI_ENKRIPSI]),
@@ -172,6 +179,8 @@ it('menolak kolom terenkripsi di query sebelum apa pun dikirim', function (Closu
     'insertGetId' => fn (Builder $q) => $q->insertGetId(['nik' => NIK_KUERI_ENKRIPSI]),
     'insertOrIgnore' => fn (Builder $q) => $q->insertOrIgnore(['nik' => NIK_KUERI_ENKRIPSI]),
     'insertOrIgnoreReturning' => fn (Builder $q) => $q->insertOrIgnoreReturning(['nik' => NIK_KUERI_ENKRIPSI]),
+    'insertReturning' => fn (Builder $q) => $q->insertReturning(['nik' => NIK_KUERI_ENKRIPSI], ['id']),
+    'insertReturning di baris kedua' => fn (Builder $q) => $q->insertReturning([['nama' => 'x', 'nik' => null], ['nama' => 'y', 'nik' => NIK_KUERI_ENKRIPSI]], ['id']),
     'upsert' => fn (Builder $q) => $q->upsert([['id' => 1, 'nik' => NIK_KUERI_ENKRIPSI]], ['id'], ['nama']),
     'upsert di nilai pengganti' => fn (Builder $q) => $q->upsert([['id' => 1, 'nama' => 'x']], ['id'], ['nik' => NIK_KUERI_ENKRIPSI]),
     'upsert ciphertext tanpa mengganti index' => fn (Builder $q) => $q->upsert($q->fillForInsert([['id' => 1, 'nik' => NIK_KUERI_ENKRIPSI]]), ['id'], ['nik']),
@@ -236,6 +245,22 @@ it('tidak ikut mengirim nik saat kolom lain diubah', function () {
     expect($galat)->toBeNull()->and($kiriman)->toHaveCount(1)->and($kiriman[0])->toContain('"nama"')->not->toContain('nik');
 });
 
+it('tetap menyimpan dan mengubah model yang membaca ulang kolomnya', function () {
+    [$kiriman, $galat] = kirimanKueriEnkripsi(function () {
+        $model = ModelUjiKueriEnkripsiSegar::create(['nik' => NIK_LAIN_KUERI_ENKRIPSI]);
+        expect($model->jumlah)->toBe(5);
+        $model->update(['nik' => NIK_KUERI_ENKRIPSI]);
+        expect($model->nik)->toBe(NIK_KUERI_ENKRIPSI);
+    });
+
+    expect($galat)->toBeNull()
+        ->and($kiriman)->toHaveCount(2)
+        ->and($kiriman[0])->toStartWith('insert into')->toContain('returning "id", "jumlah"')->not->toContain('9971')
+        ->and($kiriman[1])->toStartWith('update')->toContain('returning "jumlah"')->not->toContain('9971')
+        ->and(cariKueriEnkripsi(NIK_KUERI_ENKRIPSI))->toHaveCount(1)
+        ->and(cariKueriEnkripsi(NIK_LAIN_KUERI_ENKRIPSI))->toBe([]);
+});
+
 it('menutup semua method Laravel yang menulis nilai', function () {
     $method = array_filter(
         new ReflectionClass(QueryBuilder::class)->getMethods(ReflectionMethod::IS_PUBLIC),
@@ -261,5 +286,7 @@ it('tidak memperlihatkan nilai di jejak galat milik app/', function (Closure $ak
     'mencari' => fn () => ModelUjiKueriEnkripsi::query()->where('nik', NIK_KUERI_ENKRIPSI)->get(),
     'mengubah' => fn () => ModelUjiKueriEnkripsi::query()->update(['nik' => NIK_KUERI_ENKRIPSI]),
     'memasukkan' => fn () => ModelUjiKueriEnkripsi::query()->insert([['nik' => NIK_KUERI_ENKRIPSI]]),
+    'mengubah dengan returning' => fn () => ModelUjiKueriEnkripsi::query()->toBase()->updateReturning(['nik' => NIK_KUERI_ENKRIPSI]),
+    'memasukkan dengan returning' => fn () => ModelUjiKueriEnkripsi::query()->insertReturning([['nik' => NIK_KUERI_ENKRIPSI]]),
     'increment' => fn () => new ModelUjiKueriEnkripsi()->increment('jumlah', 1, ['nik' => NIK_KUERI_ENKRIPSI]),
 ]);
