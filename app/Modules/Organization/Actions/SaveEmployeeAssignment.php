@@ -10,6 +10,7 @@ use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Contracts\EmployeeAssignments;
 use App\Modules\Organization\Contracts\PositionGrades;
 use App\Modules\Organization\Enums\ManagerOption;
+use App\Modules\Organization\Events\AssignmentChanged;
 use App\Modules\Organization\Exceptions\AssignmentRangeUnconfirmed;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Exceptions\MasterDataRejected;
@@ -131,6 +132,7 @@ final readonly class SaveEmployeeAssignment
 
                 $change->save();
                 ManagerChain::requireNoLoop($employee->id);
+                event(new AssignmentChanged($employee->id, $change->effective_from));
 
                 return $this->assignments->on($employee->id, $effectiveFrom) ?? throw new LogicException('Penempatan yang baru disimpan tidak terbaca.');
             });
