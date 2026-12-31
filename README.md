@@ -174,6 +174,25 @@ admin kembali ke daftar di `app/Modules/Core/Enums/SystemRole.php`. Perubahan pe
 `permission:assign-role`, `permission:create-role`, dan `permission:create-permission` dimatikan karena
 tidak meninggalkan catatan.
 
+### Menutup akun saat itu juga
+
+Pakai ini bila seseorang harus langsung kehilangan akses, misalnya karena diberhentikan mendadak:
+
+```bash
+php artisan core:tutup-akun nama@contoh.test
+```
+
+Akun itu tidak bisa login lagi, dan sesinya yang masih terbuka berhenti di permintaan berikutnya. Pesan loginnya
+sama dengan password salah. Peran dan datanya tidak berubah. Untuk membukanya lagi dengan peran yang sama:
+
+```bash
+php artisan core:buka-akun nama@contoh.test
+```
+
+Keduanya aman dijalankan ulang dan tercatat di `audits`, tetapi tanpa nama orang yang menjalankannya. Akun yang
+dibuka lagi dalam 2 jam bisa langsung memakai sesi lamanya. Akun karyawan yang keluar belum tertutup sendiri; itu
+dikerjakan di #125.
+
 ## Alamat reverse proxy di server
 
 `access_logs` dan `audits` mencatat IP pengguna, dan catatannya tidak bisa diperbaiki. Bila server
