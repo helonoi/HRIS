@@ -54,7 +54,7 @@ it('membaca jabatan dan golongan yang benar sebelum, selama, dan sesudah penugas
     expect(array_map($isi, [$sebelum, $mulai, $selesai, $kembali, '2099-12-31']))->toBe([$semula, $selama, $selama, $semula, $semula])
         ->and($hasil->effectiveThrough->format('Y-m-d'))->toBe($selesai)
         ->and(AlatUjiPenempatan::riwayat($this->orang))->toBe(['2026-01-01 active', "{$mulai} active", "{$kembali} active"])
-        ->and(AlatUjiPenempatan::berlaku($this->orang)->skip(1)->take(2)->get()->map(fn ($baris) => [$baris->original_position_id, $baris->reason_id, $baris->recorder_id])->all())->toBe([
+        ->and(AlatUjiPenempatan::berlaku($this->orang)->get()->slice(1)->values()->map(fn ($baris) => [$baris->original_position_id, $baris->reason_id, $baris->recorder_id])->all())->toBe([
             [$this->unit['position']->id, AlatUjiPenempatan::alasan(AssignmentReasonCode::TemporaryAssignment)->id, $pencatat->id],
             [null, AlatUjiPenempatan::alasan(AssignmentReasonCode::TemporaryAssignmentEnd)->id, $pencatat->id],
         ]);
@@ -68,7 +68,7 @@ it('memakai atasan lain selama penugasan, lalu kembali ke atasan semula', functi
     ($this->tugaskan)(isi: ['manager' => $pengganti]);
     expect($atasan())->toBe([$pengganti->id, $this->atasan->id]);
 
-    app(VoidEmployeeAssignment::class)->handle(AlatUjiPenempatan::berlaku($this->orang)->skip(1)->first());
+    app(VoidEmployeeAssignment::class)->handle(AlatUjiPenempatan::berlaku($this->orang)->get()[1]);
     ($this->tugaskan)(isi: ['manager' => ManagerOption::None]);
     expect($atasan())->toBe([null, $this->atasan->id]);
 });
@@ -141,7 +141,7 @@ it('menerima perubahan lain sesudah penugasannya selesai', function () {
 it('membatalkan penugasan bersama baris kembalinya, bukan perubahan sesudahnya', function () {
     ($this->tugaskan)();
     AlatUjiPenempatan::simpan($this->orang, '2026-05-01', $this->tugas);
-    app(VoidEmployeeAssignment::class)->handle(AlatUjiPenempatan::berlaku($this->orang)->skip(1)->first());
+    app(VoidEmployeeAssignment::class)->handle(AlatUjiPenempatan::berlaku($this->orang)->get()[1]);
 
     expect(AlatUjiPenempatan::riwayat($this->orang))->toBe(['2026-01-01 active', '2026-05-01 active'])
         ->and(($this->pada)('2026-03-15')->assignmentId)->toBe($this->semula->id);
