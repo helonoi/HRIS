@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Organization\Filament\Resources;
+
+use App\Modules\Organization\Actions\DeleteMasterData;
+use App\Modules\Organization\Actions\SwitchMasterData;
+use App\Modules\Organization\Exceptions\MasterDataRejected;
+use App\Modules\Organization\Models\Branch;
+use App\Modules\Organization\Models\LegalEntity;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+
+/** Kolom status dan tombol baris yang sama di semua daftar data induk. */
+final class MasterDataTable
+{
+    public static function status(): TextColumn
+    {
+        return TextColumn::make('is_active')->label('Status')->badge()
+            ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+            ->color(fn (bool $state): string => $state ? 'success' : 'gray');
+    }
+
+    /** @return list<Action> */
+    public static function actions(): array
+    {
+        return [
+            EditAction::make(),
+            // Dua tombol, bukan satu yang membalik status: bila orang lain sudah menonaktifkannya, klik kedua tidak mengaktifkannya lagi.
+            self::switchAction('deactivate', false)->label('Nonaktifkan')->icon(Heroicon::OutlinedNoSymbol)->color('gray')
+                ->modalDescription('Data yang sudah memakainya tidak berubah, tetapi tidak bisa dipilih lagi untuk data baru.')
+                ->successNotificationTitle('Dinonaktifkan'),
+            self::switchAction('activate', true)->label('Aktifkan')->icon(Heroicon::OutlinedCheckCircle)->color('gray')
+                ->modalDescription('Bisa dipilih lagi untuk data baru.')
+                ->successNotificationTitle('Diaktifkan'),
+            DeleteAction::make()->action(fn (DeleteAction $action, LegalEntity|Branch $record) => self::attempt(
+                $action, fn () => app(DeleteMasterData::class)->handle($record),
+            )),
+        ];
+    }
+
+    private static function switchAction(string $name, bool $active): Action
+    {
+        return Action::make($name)
+            ->authorize('update')
+            ->visible(fn (LegalEntity|Branch $record): bool => $record->is_active !== $active)
+            ->requiresConfirmation()
+            ->modalHeading(fn (Action $action): string => "{$action->getLabel()} {$action->getRecordTitle()}")
+            ->action(fn (Action $action, LegalEntity|Branch $record) => self::attempt(
+                $action, fn () => app(SwitchMasterData::class)->handle($record, $active),
+            ));
+    }
+
+    /** Penolakan tampil sebagai pesan, bukan galat. */
+    private static function attempt(Action $action, Closure $do): void
+    {
+        try {
+            $do();
+            $action->success();
+        } catch (MasterDataRejected $exception) {
+            $action->failureNotificationTitle('Tidak ada yang berubah')->failureNotificationBody($exception->getMessage())->failure();
+        }
+    }
+}

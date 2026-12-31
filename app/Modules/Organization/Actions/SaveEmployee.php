@@ -7,12 +7,14 @@ namespace App\Modules\Organization\Actions;
 use App\Models\User;
 use App\Modules\Core\Contracts\InvalidSensitiveValue;
 use App\Modules\Core\Contracts\SensitiveValue;
+use App\Modules\Core\Contracts\UserAccounts;
 use App\Modules\Organization\Exceptions\EmployeeRejected;
 use App\Modules\Organization\Exceptions\NameRejected;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Services\NameCleaner;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use SensitiveParameter;
 
@@ -34,11 +36,14 @@ final readonly class SaveEmployee
         'employees_foreigner_documents_check' => 'Nomor paspor, nomor izin tinggal, dan tanggal berakhirnya wajib diisi untuk WNA.',
     ];
 
+    public function __construct(private UserAccounts $userAccounts) {}
+
     /**
      * Data identitas yang tidak disebut di $numbers tidak berubah. Null atau teks kosong mengosongkannya, lalu
      * kelengkapannya diperiksa. Nomor lama tidak ikut terhapus saat kewarganegaraannya berubah.
      *
-     * @param  User|null  $user  null melepas akun login. Sengaja wajib ditulis, supaya akun tidak terlepas karena lupa.
+     * @param  User|null  $user  null melepas akun login, yang langsung ditutup, begitu juga bila diganti akun lain. Sengaja
+     *                           wajib ditulis, supaya akun tidak terlepas karena lupa.
      * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, npwp_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers
      *
      * @throws NameRejected Nomor induk atau nama ditolak NameCleaner.
@@ -82,7 +87,7 @@ final readonly class SaveEmployee
         }
 
         try {
-            $employee->save();
+            $this->store($employee);
         } catch (UniqueConstraintViolationException $exception) {
             // Tidak diperiksa sebelum menyimpan, karena orang lain bisa memakainya di antaranya.
             throw match ($exception->index) {
@@ -111,6 +116,20 @@ final readonly class SaveEmployee
         [$nik, $npwp] = [$employee->nik, $employee->npwp_number];
 
         return $nik !== null && $npwp !== null && SensitiveValue::Npwp->indexForm($npwp) === $nik;
+    }
+
+    /** Menutup akun yang dilepas, supaya tidak menjadi akun tanpa pemilik yang masih terbuka. */
+    private function store(Employee $employee): void
+    {
+        DB::transaction(function () use ($employee): void {
+            // Dibaca dari database, karena akun di modelnya bisa sudah basi.
+            $previous = $employee->exists ? Employee::query()->whereKey($employee->id)->lock('for no key update')->value('user_id') : null;
+            $employee->save();
+
+            if ($previous !== null && $employee->wasChanged('user_id') && $previous !== $employee->user_id) {
+                $this->userAccounts->close($previous);
+            }
+        });
     }
 
     /** @throws EmployeeRejected */
