@@ -34,7 +34,7 @@ beforeEach(function () {
     ]);
     Gate::policy(PemilikUjiLoginBerkas::class, PolicyUjiLoginBerkas::class);
 
-    $this->user = User::factory()->withAppAuthentication()->create();
+    $this->user = User::factory()->withRole()->withAppAuthentication()->create();
     $this->uuid = app(FileVault::class)->store("{$this->folder}/sumber", PemilikUjiLoginBerkas::class, $this->user)->uuid;
 });
 
@@ -44,7 +44,7 @@ dataset('alamat login berkas', ['lihat' => '', 'unduh' => '/unduh']);
 
 test('pengguna tanpa login dua langkah diarahkan ke halaman pemasangan tanpa catatan', function (string $akhiran) {
     $browser = new PeramburUji($this);
-    $browser->isiPassword(User::factory()->create()->email);
+    $browser->isiPassword(User::factory()->withRole()->create()->email);
 
     $browser->buka("/berkas/{$this->uuid}{$akhiran}")->assertRedirect(PeramburUji::PEMASANGAN);
     // Berkas yang tidak ada dijawab sama, supaya tidak ketahuan mana yang ada.

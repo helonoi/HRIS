@@ -112,7 +112,7 @@ function kirimUjiLivewire(array ...$komponen): TestResponse
 }
 
 test('mengganti password di halaman profil mencatat pola halaman profil', function () {
-    $this->browser->masuk(User::factory()->withAppAuthentication()->createQuietly());
+    $this->browser->masuk(User::factory()->withRole()->withAppAuthentication()->createQuietly());
     $this->browser->buka('/admin/profile?nik='.NIK_UJI_LIVEWIRE)->assertOk();
     $this->browser->panggil(EditProfile::class, 'save', ['data.password' => 'password-baru',
         'data.passwordConfirmation' => 'password-baru', 'data.currentPassword' => 'password'])->assertOk();
@@ -121,7 +121,7 @@ test('mengganti password di halaman profil mencatat pola halaman profil', functi
 });
 
 test('memasang login dua langkah mencatat pola halaman pemasangan', function () {
-    $this->browser->isiPassword(User::factory()->createQuietly()->email);
+    $this->browser->isiPassword(User::factory()->withRole()->createQuietly()->email);
     $this->browser->buka(PeramburUji::PEMASANGAN.'?nik='.NIK_UJI_LIVEWIRE)->assertOk();
     $this->browser->panggil(SetUpPage::class, 'mountAction', [], ['setUpAppAuthentication', [], ['schemaComponent' => 'content.app']]);
     $tersandi = json_decode($this->browser->snapshot[SetUpPage::class], true)['data']['mountedActions'][0][0][0]['arguments'][0]['encrypted'];
@@ -135,7 +135,7 @@ test('memasang login dua langkah mencatat pola halaman pemasangan', function () 
 });
 
 test('memakai kode pemulihan mencatat pola halaman login', function () {
-    $user = User::factory()->withAppAuthentication()->createQuietly(['app_authentication_recovery_codes' => [Hash::make('pemulihan-fiktif')]]);
+    $user = User::factory()->withRole()->withAppAuthentication()->createQuietly(['app_authentication_recovery_codes' => [Hash::make('pemulihan-fiktif')]]);
     $this->browser->isiPassword($user->email);
     $this->browser->isiKodePemulihan('pemulihan-fiktif')->assertOk();
 

@@ -133,8 +133,18 @@ php artisan make:filament-user
 Ketik password saat diminta. Jangan memakai `--password`, karena isinya tersimpan di riwayat
 terminal. Perintah ini tidak memeriksa panjang password, jadi pakai minimal 8 karakter.
 
-Segera login setelah akun dibuat. Selama login dua langkah belum dipasang, siapa pun yang tahu
-passwordnya bisa memasangnya lebih dulu.
+Lalu jadikan akun itu system admin:
+
+```bash
+php artisan core:beri-system-admin nama@contoh.test
+```
+
+**Semua orang terkunci dari panel sampai perintah ini dijalankan**, juga di server yang sudah punya
+akun. Akun tanpa peran ditolak dengan pesan yang sama dengan password salah, jadi periksa perannya dulu
+sebelum mengganti password. System admin mengelola akun dan peran, tanpa akses ke data karyawan.
+
+Segera login setelah itu. Selama login dua langkah belum dipasang, siapa pun yang tahu passwordnya bisa
+memasangnya lebih dulu.
 
 1. Login dengan email dan password. Halaman pemasangan login dua langkah terbuka sendiri.
 2. Tekan "Aktifkan", lalu pindai kode QR dengan aplikasi authenticator di HP.
@@ -157,16 +167,10 @@ Dua syarat di server:
   Tanpa skrip itu, halaman login tampil tanpa gaya dan tidak bisa dipakai. Skrip yang sama menghapus
   cache config, rute, dan view, jadi buat cache itu sesudahnya.
 
-### Menunjuk system admin
+### Peran system admin
 
-System admin mengelola akun dan peran, tanpa akses ke data karyawan. Akunnya harus sudah dibuat:
-
-```bash
-php artisan core:beri-system-admin nama@contoh.test
-```
-
-Perintah ini aman dijalankan ulang: peran lain milik akun itu tidak berubah, dan izin system admin kembali
-ke daftar di `app/Modules/Core/Enums/SystemRole.php`. Perubahan peran tercatat di `audits`. Perintah
+`core:beri-system-admin` aman dijalankan ulang: peran lain milik akun itu tidak berubah, dan izin system
+admin kembali ke daftar di `app/Modules/Core/Enums/SystemRole.php`. Perubahan peran tercatat di `audits`. Perintah
 `permission:assign-role`, `permission:create-role`, dan `permission:create-permission` dimatikan karena
 tidak meninggalkan catatan.
 

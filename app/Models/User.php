@@ -43,10 +43,13 @@ class User extends Authenticatable implements Auditable, FilamentUser, HasAppAut
     /** @var list<string> Dicatat AuditsCredentials sebagai kejadian, kecuali `remember_token` yang berganti di setiap logout. */
     protected array $auditExclude = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'];
 
-    /** Semua pengguna boleh masuk. Pembatasan menurut peran dikerjakan di #17. */
+    /**
+     * Cukup punya satu peran, apa pun perannya, karena semua peran sekarang untuk panel ini. Sebelum ada peran untuk
+     * aplikasi HP, ganti dengan izin khusus. Dibaca dari database, supaya peran yang dicabut langsung menutup panel.
+     */
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return $this->roles()->exists();
     }
 
     /**

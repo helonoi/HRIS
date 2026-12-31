@@ -54,21 +54,21 @@ function cobaUjiLogin(string $email, string $password = 'password-salah', ?strin
 }
 
 test('percobaan keenam untuk satu akun ditolak dari IP mana pun walau password benar', function () {
-    $user = User::factory()->create(['email' => 'siti.fiktif@example.com']);
+    $user = User::factory()->withRole()->create(['email' => 'siti.fiktif@example.com']);
 
     // Cara menulis email yang berbeda tetap akun yang sama.
     foreach (['siti.fiktif@example.com', 'SITI.fiktif@example.com', ' siti.fiktif@example.com', 'siti.fiktif@Example.com ', 'siti.fiktif@example.com'] as $email) {
         expect(cobaUjiLogin($email))->toBe(GAGAL_UJI_LOGIN);
     }
     expect(cobaUjiLogin($user->email, 'password'))->toBe(DIBATASI_UJI_LOGIN)
-        ->and(cobaUjiLogin(User::factory()->create()->email, 'password'))->toBe('berhasil');
+        ->and(cobaUjiLogin(User::factory()->withRole()->create()->email, 'password'))->toBe('berhasil');
 
     $this->travel(61)->seconds();
     expect(cobaUjiLogin($user->email, 'password'))->toBe('berhasil');
 });
 
 test('percobaan ke-21 dalam satu jam untuk satu akun ditolak', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withRole()->create();
 
     foreach (range(1, 20) as $ke) {
         expect(cobaUjiLogin($user->email))->toBe(GAGAL_UJI_LOGIN);
@@ -81,8 +81,8 @@ test('percobaan ke-21 dalam satu jam untuk satu akun ditolak', function () {
 });
 
 test('login yang berhasil dan isian yang ditolak formulir tidak dihitung', function () {
-    $biasa = User::factory()->create();
-    $duaLangkah = User::factory()->withAppAuthentication()->create();
+    $biasa = User::factory()->withRole()->create();
+    $duaLangkah = User::factory()->withRole()->withAppAuthentication()->create();
 
     foreach ([$biasa, $duaLangkah] as $user) {
         foreach ([...array_fill(0, 4, 'password-salah'), ...array_fill(0, 6, 'password'), ...array_fill(0, 6, '')] as $password) {
@@ -94,7 +94,7 @@ test('login yang berhasil dan isian yang ditolak formulir tidak dihitung', funct
 });
 
 test('kode login dua langkah tetap diterima selama percobaan password untuk akunnya dibatasi', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $browser = new PeramburUji($this);
     $browser->isiPassword($user->email);
 
@@ -107,7 +107,7 @@ test('kode login dua langkah tetap diterima selama percobaan password untuk akun
 });
 
 test('sepuluh orang bisa login dalam semenit dari satu IP, dan percobaan ke-31 dari IP itu ditolak', function () {
-    $semua = User::factory(10)->create();
+    $semua = User::factory(10)->withRole()->create();
 
     foreach ($semua as $user) {
         expect(cobaUjiLogin($user->email, 'password', '203.0.113.9'))->toBe('berhasil');
@@ -120,7 +120,7 @@ test('sepuluh orang bisa login dalam semenit dari satu IP, dan percobaan ke-31 d
 });
 
 test('jawabannya sama untuk akun yang ada, tidak ada, dan tidak boleh masuk panel', function () {
-    $terdaftar = User::factory()->create()->email;
+    $terdaftar = User::factory()->withRole()->create()->email;
     $jawaban = fn (string $email, string $password = 'password-salah'): array => array_map(fn () => cobaUjiLogin($email, $password), range(1, 6));
     $semua = [$jawaban($terdaftar), $jawaban('tidak-ada@example.com')];
 
@@ -141,7 +141,7 @@ test('email yang bukan teks tidak bisa dipakai menghindari batas', function (mix
 test('login yang gagal ditahan setengah detik', function () {
     expect(config('auth.timebox_duration'))->toBe(500_000);
 
-    foreach ([User::factory()->create()->email, 'tidak-ada@example.com'] as $email) {
+    foreach ([User::factory()->withRole()->create()->email, 'tidak-ada@example.com'] as $email) {
         $browser = new PeramburUji($this);
         $browser->buka('/admin/login');
         Sleep::fake(false);
@@ -160,7 +160,7 @@ test('email dan password tidak ada di log maupun Redis', function () {
         'logging.default' => 'single', 'logging.channels.single.path' => $log, 'logging.channels.single.level' => 'debug',
     ]);
     RateLimiter::swap(new PembatasLaravel(Cache::store('redis')));
-    $email = User::factory()->create(['email' => 'siti.fiktif@example.com'])->email;
+    $email = User::factory()->withRole()->create(['email' => 'siti.fiktif@example.com'])->email;
 
     foreach ([...array_fill(0, 6, 'password-salah'), 'password'] as $password) {
         $jawaban = cobaUjiLogin($email, $password);
