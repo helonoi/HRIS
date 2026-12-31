@@ -15,4 +15,5 @@ return [
     'ForceDeleteAny' => 'Menghapus permanen banyak sekaligus',
     'Replicate' => 'Menggandakan',
     'Reorder' => 'Mengatur urutan',
+    'SwitchAccount' => 'Menutup dan membuka akun',
 ];

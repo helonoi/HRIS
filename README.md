@@ -176,7 +176,15 @@ tidak meninggalkan catatan.
 
 ### Menutup akun saat itu juga
 
-Pakai ini bila seseorang harus langsung kehilangan akses, misalnya karena diberhentikan mendadak:
+Pakai ini bila seseorang harus langsung kehilangan akses, misalnya karena diberhentikan mendadak. Di panel, buka
+**Pengguna**, tekan **Ubah** di baris orangnya, lalu **Tutup akun**. Cara ini yang dipakai sehari-hari, karena
+pelakunya ikut tercatat di `audits`. Akun sendiri tidak bisa ditutup dari sana.
+
+Izinnya bernama "Menutup dan membuka akun" dan dipegang system admin. Di server yang system admin-nya sudah ada,
+jalankan `core:beri-system-admin` sekali lagi supaya izin baru ini ikut. Peran lain yang diberi izin ini juga butuh
+"Melihat daftar" dan "Mengubah" pengguna, karena tombolnya ada di halaman ubah.
+
+Bila tidak ada yang bisa masuk panel, tutup dari terminal server:
 
 ```bash
 php artisan core:tutup-akun nama@contoh.test
@@ -189,12 +197,12 @@ sama dengan password salah. Peran dan datanya tidak berubah. Untuk membukanya la
 php artisan core:buka-akun nama@contoh.test
 ```
 
-Keduanya aman dijalankan ulang dan tercatat di `audits`, tetapi tanpa nama orang yang menjalankannya. Akun yang
+Kedua perintah aman dijalankan ulang dan tercatat di `audits`, tetapi tanpa nama orang yang menjalankannya. Akun yang
 dibuka lagi dalam 2 jam bisa langsung memakai sesi lamanya.
 
 Akun karyawan yang keluar tertutup sendiri sehari sesudah hari terakhir kerjanya, menurut zona waktu cabangnya.
-Penutupan itu terpisah dari perintah di atas: membatalkan tanggal keluarnya tidak membuka akun yang ditutup lewat
-perintah, dan `core:buka-akun` tidak membuka akun orang yang sudah keluar.
+Penutupan itu terpisah dari kedua cara di atas: membatalkan tanggal keluarnya tidak membuka akun yang ditutup lewat
+panel atau perintah, dan keduanya tidak membuka akun orang yang sudah keluar.
 
 ## Alamat reverse proxy di server
 

@@ -20,8 +20,8 @@ use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Hanya untuk memberi dan mencabut peran. Tanpa $recordTitleAttribute, supaya nama orang tidak menjadi judul halaman
- * dan tersimpan di riwayat browser.
+ * Hanya untuk mengubah peran, serta menutup dan membuka akun. Tanpa $recordTitleAttribute, supaya nama orang tidak
+ * menjadi judul halaman dan tersimpan di riwayat browser.
  */
 final class UserResource extends Resource
 {
@@ -42,6 +42,11 @@ final class UserResource extends Resource
         return $schema->components([
             TextEntry::make('name')->label('Nama'),
             TextEntry::make('email')->label('Email'),
+            TextEntry::make('status')->label('Status akun')->badge()
+                ->state(fn (EditUser $livewire): AccountStatus => $livewire->accountStatus())
+                ->helperText(fn (EditUser $livewire): ?string => $livewire->accountStatus() === AccountStatus::OwnerLeft
+                    ? 'Pemilik akun ini tercatat sudah keluar atau batal bergabung, jadi akunnya tertutup sendiri dan tidak bisa dibuka dari sini. Akses kembali bila catatan itu dibatalkan, atau bila ia dicatat masuk lagi.'
+                    : null),
             CheckboxList::make('peran')
                 ->options(fn (): array => Role::query()->orderBy('name')->pluck('name', 'id')->all())
                 ->columns(3)
@@ -54,10 +59,12 @@ final class UserResource extends Resource
         return $table
             ->defaultSort('name')
             ->columns([
-                TextColumn::make('name')->label('Nama')->searchable()
+                TextColumn::make('name')->label('Nama')->searchable()->wrap()
                     ->description(fn (User $record): ?string => $record->is(Auth::user()) ? 'Akun Anda sendiri, perannya hanya bisa diubah orang lain.' : null),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('roles.name')->label('Peran')->placeholder('Belum ada peran'),
+                TextColumn::make('status')->label('Status akun')->badge()
+                    ->state(fn (User $record, ListUsers $livewire): AccountStatus => $livewire->accountStatus($record)),
             ])
             ->recordActions([EditAction::make()]);
     }

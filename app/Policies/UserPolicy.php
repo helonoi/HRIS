@@ -7,8 +7,8 @@ namespace App\Policies;
 use App\Models\User;
 
 /**
- * Satu-satunya yang bisa diubah lewat panel adalah peran, dan bukan peran sendiri. Method tanpa parameter tidak
- * dibuatkan izinnya oleh core:sinkron-izin.
+ * Yang bisa diubah lewat panel hanya peran dan terbuka atau tertutupnya akun, dan bukan milik sendiri. Method tanpa
+ * parameter tidak dibuatkan izinnya oleh core:sinkron-izin.
  */
 final class UserPolicy
 {
@@ -25,6 +25,12 @@ final class UserPolicy
     public function update(User $user, User $target): bool
     {
         return $user->can('Update:User') && ! $user->is($target);
+    }
+
+    /** Menutup dan membuka akun login. */
+    public function switchAccount(User $user, User $target): bool
+    {
+        return $user->can('SwitchAccount:User') && ! $user->is($target);
     }
 
     /** Pengelola akun yang bisa membuat akun atau mengganti datanya bisa mengambil alih akun orang lain. */
