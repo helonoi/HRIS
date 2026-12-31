@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Organization\Filament\Resources;
 
+use App\Modules\Organization\Actions\DeleteAssignmentReason;
 use App\Modules\Organization\Actions\DeleteMasterData;
+use App\Modules\Organization\Actions\SwitchAssignmentReason;
 use App\Modules\Organization\Actions\SwitchMasterData;
+use App\Modules\Organization\Exceptions\AssignmentReasonRejected;
 use App\Modules\Organization\Exceptions\MasterDataRejected;
+use App\Modules\Organization\Models\AssignmentReason;
 use App\Modules\Organization\Models\Branch;
 use App\Modules\Organization\Models\Department;
 use App\Modules\Organization\Models\JobGrade;
@@ -41,8 +45,8 @@ final class MasterDataTable
             self::switchAction('activate', true)->label('Aktifkan')->icon(Heroicon::OutlinedCheckCircle)->color('gray')
                 ->modalDescription('Bisa dipilih lagi untuk data baru.')
                 ->successNotificationTitle('Diaktifkan'),
-            DeleteAction::make()->action(fn (DeleteAction $action, LegalEntity|Branch|Department|Position|JobGrade $record) => self::attempt(
-                $action, fn () => app(DeleteMasterData::class)->handle($record),
+            DeleteAction::make()->action(fn (DeleteAction $action, LegalEntity|Branch|Department|Position|JobGrade|AssignmentReason $record) => self::attempt(
+                $action, fn () => $record instanceof AssignmentReason ? app(DeleteAssignmentReason::class)->handle($record) : app(DeleteMasterData::class)->handle($record),
             )),
         ];
     }
@@ -51,11 +55,11 @@ final class MasterDataTable
     {
         return Action::make($name)
             ->authorize('update')
-            ->visible(fn (LegalEntity|Branch|Department|Position|JobGrade $record): bool => $record->is_active !== $active)
+            ->visible(fn (LegalEntity|Branch|Department|Position|JobGrade|AssignmentReason $record): bool => $record->is_active !== $active)
             ->requiresConfirmation()
             ->modalHeading(fn (Action $action): string => "{$action->getLabel()} {$action->getRecordTitle()}")
-            ->action(fn (Action $action, LegalEntity|Branch|Department|Position|JobGrade $record) => self::attempt(
-                $action, fn () => app(SwitchMasterData::class)->handle($record, $active),
+            ->action(fn (Action $action, LegalEntity|Branch|Department|Position|JobGrade|AssignmentReason $record) => self::attempt(
+                $action, fn () => $record instanceof AssignmentReason ? app(SwitchAssignmentReason::class)->handle($record, $active) : app(SwitchMasterData::class)->handle($record, $active),
             ));
     }
 
@@ -65,7 +69,7 @@ final class MasterDataTable
         try {
             $do();
             $action->success();
-        } catch (MasterDataRejected $exception) {
+        } catch (MasterDataRejected|AssignmentReasonRejected $exception) {
             $action->failureNotificationTitle('Tidak ada yang berubah')->failureNotificationBody($exception->getMessage())->failure();
         }
     }
