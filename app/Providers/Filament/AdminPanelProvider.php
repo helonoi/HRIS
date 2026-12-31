@@ -8,6 +8,7 @@ use App\Filament\Auth\EditProfile;
 use App\Filament\Auth\Login;
 use App\Filament\InitialsAvatarProvider;
 use App\Filament\Resources\Roles\RoleResource;
+use App\Filament\Resources\Users\UserResource;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -44,7 +45,7 @@ final class AdminPanelProvider extends PanelProvider
             )
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->pages([Dashboard::class])
-            ->resources([RoleResource::class])
+            ->resources([RoleResource::class, UserResource::class])
             ->widgets([AccountWidget::class])
             // Susunan bawaan Filament. Jangan dikurangi.
             ->middleware([
