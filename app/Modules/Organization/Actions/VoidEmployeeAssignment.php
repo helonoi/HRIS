@@ -11,11 +11,12 @@ use App\Modules\Organization\Exceptions\MasterDataRejected;
 use App\Modules\Organization\Models\EmployeeAssignment;
 use App\Modules\Organization\Services\AssignmentVoider;
 use App\Modules\Organization\Services\ManagerChain;
+use App\Modules\Organization\Services\TemporaryAssignments;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Membatalkan penempatan yang seharusnya tidak ada, tanpa pengganti. Penempatan sebelumnya berlaku lagi sampai perubahan
- * berikutnya. Siapa yang membatalkan tercatat di riwayat perubahan. Internal modul Organization.
+ * berikutnya. Penugasan sementara dibatalkan bersama baris kembalinya. Siapa yang membatalkan tercatat di riwayat perubahan. Internal modul Organization.
  */
 final readonly class VoidEmployeeAssignment
 {
@@ -36,6 +37,7 @@ final readonly class VoidEmployeeAssignment
                 throw new AssignmentRejected('Penempatan pertama tidak bisa dibatalkan, hanya bisa dikoreksi.');
             }
 
+            TemporaryAssignments::settle($voided);
             $this->voider->recheck($voided);
             ManagerChain::requireNoLoop($voided->employee_id);
             event(new AssignmentChanged($voided->employee_id, $voided->effective_from));
