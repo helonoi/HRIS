@@ -182,7 +182,7 @@ test('nama peran yang salah ditolak', function (string $nama, string $pesan) {
 
 test('izin tampil per halaman dengan nama yang mudah dibaca', function () {
     $halaman = ($this->masukAdmin)()->buka($this->alamatUbah)
-        ->assertSeeTextInOrder(['Nama peran', 'Izin', 'Peran', 'Melihat daftar', 'Melihat rincian', 'Menambah', 'Mengubah', 'Menghapus', 'User', 'Karangan', 'Mengubah', 'Buka Kunci'])
+        ->assertSeeTextInOrder(['Nama peran', 'Izin', 'Peran', 'Melihat daftar', 'Melihat rincian', 'Menambah', 'Mengubah', 'Menghapus', 'Pengguna', 'Karangan', 'Mengubah', 'Buka Kunci'])
         ->assertSee('value="Update:Role"', false);
     expect(strip_tags((string) $halaman->getContent()))->not->toMatch('/[A-Za-z]+:(Role|User|Karangan)\b/');
 

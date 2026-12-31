@@ -74,7 +74,10 @@ it('hanya membuat izin untuk aksi yang bisa memeriksa pengguna, dan aman diulang
     // Dua resource untuk satu model tidak bertabrakan.
     ($this->tambahResource)(Contoh::class);
     $peran = Role::create(['name' => 'Peran Fiktif']);
-    $izin = ['ViewAny:Contoh', 'Update:Contoh', 'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role'];
+    $izin = [
+        'ViewAny:Contoh', 'Update:Contoh', 'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
+        'ViewAny:User', 'View:User', 'Update:User',
+    ];
 
     expect(Artisan::call('core:sinkron-izin'))->toBe(0)
         ->and(Artisan::output())->toContain('Izin baru: '.implode(', ', $izin).'.')
@@ -85,7 +88,7 @@ it('hanya membuat izin untuk aksi yang bisa memeriksa pengguna, dan aman diulang
 
     expect(Artisan::call('core:sinkron-izin'))->toBe(0)
         ->and(Artisan::output())->toContain('Tidak ada izin baru.')
-        ->and([Permission::query()->count(), $peran->permissions()->count()])->toBe([8, 2]);
+        ->and([Permission::query()->count(), $peran->permissions()->count()])->toBe([11, 2]);
 });
 
 it('tidak membuka halaman baru bagi system admin, dan perubahan izin langsung berlaku', function () {
@@ -117,7 +120,7 @@ it('menolak dua model bernama sama tanpa membuat izin apa pun', function (string
         ->and(Permission::query()->count())->toBe(0);
 })->with([
     'dua modul' => ['App\Modules\Lain\Models\Contoh', Contoh::class],
-    // Resource untuk User belum ada, tetapi izin dengan nama itu sudah dipegang system admin.
+    // Izin dengan kedua nama ini sudah dipegang system admin.
     'bernama Role' => [RolePaket::class, Role::class],
     'bernama User' => [UserLaravel::class, User::class],
 ]);
