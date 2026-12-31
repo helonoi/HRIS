@@ -26,7 +26,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 uses(WithConsoleEvents::class);
 
 const IZIN_SYSTEM_ADMIN = [
-    'Create:Role', 'Delete:Role', 'Update:Role', 'Update:User', 'View:Role', 'View:User', 'ViewAny:Role', 'ViewAny:User',
+    'Create:Role', 'Delete:Role', 'SwitchAccount:User', 'Update:Role', 'Update:User', 'View:Role', 'View:User', 'ViewAny:Role', 'ViewAny:User',
 ];
 
 beforeEach(function () {

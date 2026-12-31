@@ -76,7 +76,7 @@ it('hanya membuat izin untuk aksi yang bisa memeriksa pengguna, dan aman diulang
     $peran = Role::create(['name' => 'Peran Fiktif']);
     $izin = [
         'ViewAny:Contoh', 'Update:Contoh', 'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
-        'ViewAny:User', 'View:User', 'Update:User',
+        'ViewAny:User', 'View:User', 'Update:User', 'SwitchAccount:User',
     ];
 
     expect(Artisan::call('core:sinkron-izin'))->toBe(0)
@@ -88,7 +88,7 @@ it('hanya membuat izin untuk aksi yang bisa memeriksa pengguna, dan aman diulang
 
     expect(Artisan::call('core:sinkron-izin'))->toBe(0)
         ->and(Artisan::output())->toContain('Tidak ada izin baru.')
-        ->and([Permission::query()->count(), $peran->permissions()->count()])->toBe([11, 2]);
+        ->and([Permission::query()->count(), $peran->permissions()->count()])->toBe([12, 2]);
 });
 
 it('tidak membuka halaman baru bagi system admin, dan perubahan izin langsung berlaku', function () {

@@ -19,7 +19,7 @@ enum SystemRole: string
         return match ($this) {
             self::SystemAdmin => [
                 'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
-                'ViewAny:User', 'View:User', 'Update:User',
+                'ViewAny:User', 'View:User', 'Update:User', 'SwitchAccount:User',
             ],
         };
     }
