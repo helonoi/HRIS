@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Hash;
 use Tests\Feature\PeramburUji;
 
 beforeEach(function () {
-    $this->user = User::factory()->withAppAuthentication()->create(['name' => 'Siti Fiktif', 'email' => 'siti.fiktif@example.com']);
+    $this->user = User::factory()->withRole()->withAppAuthentication()->create(['name' => 'Siti Fiktif', 'email' => 'siti.fiktif@example.com']);
     $this->browser = new PeramburUji($this)->masuk($this->user);
     $this->halaman = $this->browser->buka('/admin/profile');
 });

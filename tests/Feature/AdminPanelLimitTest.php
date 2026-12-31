@@ -9,7 +9,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Feature\PeramburUji;
 
 test('recovery code hanya berlaku sekali', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $user->saveAppAuthenticationRecoveryCodes([Hash::make('pemulihan-satu'), Hash::make('pemulihan-dua')]);
 
     $coba = function (string $kode) use ($user): bool {
@@ -29,7 +29,7 @@ test('recovery code hanya berlaku sekali', function () {
 
 test('pesan gagal sama untuk email yang tidak ada dan password yang salah', function () {
     $browser = new PeramburUji($this);
-    $browser->isiPassword(User::factory()->withAppAuthentication()->create()->email, 'password-salah');
+    $browser->isiPassword(User::factory()->withRole()->withAppAuthentication()->create()->email, 'password-salah');
     $salah = $browser->galat(Login::class);
     $browser->isiPassword('tidak-ada@example.com', 'password-salah');
 
@@ -38,7 +38,7 @@ test('pesan gagal sama untuk email yang tidak ada dan password yang salah', func
 });
 
 test('login keenam dari satu IP dalam semenit ditolak walau password benar', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withRole()->create();
     $browser = new PeramburUji($this);
 
     foreach (range(1, 5) as $ke) {
@@ -53,7 +53,7 @@ test('login keenam dari satu IP dalam semenit ditolak walau password benar', fun
 });
 
 test('kode keenam untuk satu akun dalam semenit ditolak dari IP mana pun', function (bool $pemulihan) {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $user->saveAppAuthenticationRecoveryCodes([Hash::make('pemulihan-benar')]);
     $kirim = function (string $kode, string $ip) use ($user, $pemulihan): PeramburUji {
         $browser = new PeramburUji($this, $ip);
@@ -72,7 +72,7 @@ test('kode keenam untuk satu akun dalam semenit ditolak dari IP mana pun', funct
     expect($kirim($pemulihan ? 'pemulihan-benar' : PeramburUji::kode($user), '198.51.100.7')->sudahMasuk())->toBeTrue();
 })->with(['kode aplikasi' => [false], 'recovery code' => [true]]);
 
-test('perintah bawaan Filament membuat pengguna pertama', function () {
+test('perintah bawaan Filament membuat pengguna pertama, yang bisa masuk setelah ditunjuk', function () {
     $this->artisan('make:filament-user')
         ->expectsQuestion('Name', 'Siti Fiktif')
         ->expectsQuestion('Email address', 'siti.fiktif@example.com')
@@ -81,13 +81,17 @@ test('perintah bawaan Filament membuat pengguna pertama', function () {
 
     $browser = new PeramburUji($this);
     $browser->isiPassword('siti.fiktif@example.com', 'password-karangan');
+    $browser->buka('/admin')->assertRedirect('/admin/login');
+
+    $this->artisan('core:beri-system-admin', ['email' => 'siti.fiktif@example.com'])->assertSuccessful();
+    $browser->isiPassword('siti.fiktif@example.com', 'password-karangan');
     $browser->buka('/admin')->assertRedirect(PeramburUji::PEMASANGAN);
 });
 
 test('halaman panel tidak memuat apa pun dari situs luar', function () {
     $pemasangan = new PeramburUji($this);
-    $pemasangan->isiPassword(User::factory()->create()->email);
-    $panel = new PeramburUji($this)->masuk(User::factory()->withAppAuthentication()->create());
+    $pemasangan->isiPassword(User::factory()->withRole()->create()->email);
+    $panel = new PeramburUji($this)->masuk(User::factory()->withRole()->withAppAuthentication()->create());
     $html = array_map(fn (TestResponse $respons) => html_entity_decode($respons->assertOk()->getContent()), [
         'login' => new PeramburUji($this)->buka('/admin/login'),
         'pemasangan' => $pemasangan->buka(PeramburUji::PEMASANGAN),

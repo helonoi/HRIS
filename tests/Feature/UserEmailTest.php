@@ -34,7 +34,7 @@ test('akun kedua dengan email yang hanya berbeda huruf besarnya ditolak', functi
 })->throws(UniqueConstraintViolationException::class);
 
 test('login berhasil dengan huruf besar atau spasi di email', function (string $email) {
-    $user = User::factory()->withAppAuthentication()->create(['email' => 'siti.fiktif@example.com']);
+    $user = User::factory()->withRole()->withAppAuthentication()->create(['email' => 'siti.fiktif@example.com']);
     $browser = new PeramburUji($this);
     $browser->isiPassword($email);
     $browser->isiKode(PeramburUji::kode($user));
