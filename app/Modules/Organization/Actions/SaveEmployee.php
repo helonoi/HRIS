@@ -6,6 +6,7 @@ namespace App\Modules\Organization\Actions;
 
 use App\Models\User;
 use App\Modules\Core\Contracts\InvalidSensitiveValue;
+use App\Modules\Core\Contracts\SensitiveValue;
 use App\Modules\Core\Contracts\UserAccounts;
 use App\Modules\Organization\Exceptions\EmployeeRejected;
 use App\Modules\Organization\Exceptions\NameRejected;
@@ -20,7 +21,7 @@ use SensitiveParameter;
 /** Menambah karyawan, atau mengubahnya bila modelnya diberikan. Internal modul Organization. */
 final readonly class SaveEmployee
 {
-    private const array NUMBERS = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number'];
+    private const array NUMBERS = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number', 'npwp_number'];
 
     /** Data polos yang ikut menentukan nomor mana yang wajib, beserta pesan bila salah format. */
     private const array DETAILS = [
@@ -43,10 +44,10 @@ final readonly class SaveEmployee
      *
      * @param  User|null  $user  null melepas akun login, yang langsung ditutup, begitu juga bila diganti akun lain. Sengaja
      *                           wajib ditulis, supaya akun tidak terlepas karena lupa.
-     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers
+     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, npwp_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers
      *
      * @throws NameRejected Nomor induk atau nama ditolak NameCleaner.
-     * @throws EmployeeRejected Salah satu nomor atau akun login sudah dipakai karyawan lain, data identitasnya salah format atau belum lengkap, atau nomor induknya tampak seperti NIK.
+     * @throws EmployeeRejected Salah satu nomor atau akun login sudah dipakai karyawan lain, data identitasnya salah format atau belum lengkap, NPWP-nya sama dengan NIK-nya, atau nomor induknya tampak seperti NIK.
      */
     public function handle(#[SensitiveParameter] string $employeeNumber, #[SensitiveParameter] string $name, ?User $user, Employee $employee = new Employee, #[SensitiveParameter] array $numbers = []): Employee
     {
@@ -79,6 +80,12 @@ final readonly class SaveEmployee
             throw new EmployeeRejected($exception->getMessage());
         }
 
+        // CHECK di database tidak bisa menjaganya, karena index tiap jenis nomor berbeda. Hanya bila salah satunya
+        // berubah, supaya nomor lama yang tidak terbuka tidak menghalangi perubahan data lain.
+        if ($employee->isDirty(['nik', 'npwp_number']) && self::usesNikAsNpwp($employee)) {
+            throw new EmployeeRejected('NPWP ini sama dengan NIK karyawan ini. Kosongkan NPWP-nya.');
+        }
+
         try {
             $this->store($employee);
         } catch (UniqueConstraintViolationException $exception) {
@@ -90,6 +97,7 @@ final readonly class SaveEmployee
                 'employees_bpjs_health_number_index_unique' => new EmployeeRejected('Nomor BPJS Kesehatan ini sudah dipakai.'),
                 'employees_bpjs_employment_number_index_unique' => new EmployeeRejected('Nomor BPJS Ketenagakerjaan ini sudah dipakai.'),
                 'employees_passport_number_index_unique' => new EmployeeRejected('Nomor paspor ini sudah dipakai.'),
+                'employees_npwp_number_index_unique' => new EmployeeRejected('NPWP ini sudah dipakai.'),
                 default => $exception,
             };
         } catch (QueryException $exception) {
@@ -101,6 +109,13 @@ final readonly class SaveEmployee
         }
 
         return $employee;
+    }
+
+    private static function usesNikAsNpwp(Employee $employee): bool
+    {
+        [$nik, $npwp] = [$employee->nik, $employee->npwp_number];
+
+        return $nik !== null && $npwp !== null && SensitiveValue::Npwp->indexForm($npwp) === $nik;
     }
 
     /** Menutup akun yang dilepas, supaya tidak menjadi akun tanpa pemilik yang masih terbuka. */

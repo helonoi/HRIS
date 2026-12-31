@@ -63,9 +63,13 @@ final readonly class EncryptedColumn implements CastsAttributes, ComparesCastabl
         }
 
         $type = SensitiveValue::from(Str::after($casts[$column], ':'));
-        $normalized = $type->normalizeForSearch($value);
 
-        return $normalized === null ? null : new PiiCipher()->blindIndex($type->value, $normalized);
+        return self::index($type, $type->normalizeForSearch($value));
+    }
+
+    private static function index(SensitiveValue $type, #[SensitiveParameter] ?string $normalized): ?string
+    {
+        return $normalized === null ? null : new PiiCipher()->blindIndex($type->value, $type->indexForm($normalized));
     }
 
     public function get(Model $model, string $key, #[SensitiveParameter] mixed $value, #[SensitiveParameter] array $attributes): ?string
@@ -81,11 +85,10 @@ final readonly class EncryptedColumn implements CastsAttributes, ComparesCastabl
         self::requireTrait($model, $key);
 
         $normalized = $this->type->normalize($value);
-        $cipher = new PiiCipher;
 
         return [
-            $key => $normalized === null ? null : $cipher->encrypt($normalized),
-            self::indexColumn($key) => $normalized === null ? null : $cipher->blindIndex($this->type->value, $normalized),
+            $key => $normalized === null ? null : new PiiCipher()->encrypt($normalized),
+            self::indexColumn($key) => self::index($this->type, $normalized),
         ];
     }
 

@@ -124,7 +124,7 @@ it('mencatat nomor induk dan id akun di riwayat perubahan, tetapi namanya tidak 
     $samar = ['name' => '[BERUBAH]'];
     $milikWna = ['nationality', 'passport_number', 'passport_number_index', 'residence_permit_number', 'residence_permit_number_index', 'residence_permit_expires_on'];
     // Tercatat saat dibuat dan dihapus, juga bila kosong. Saat diubah, hanya bila nomornya ikut berubah.
-    $semua = [...$samar, ...array_fill_keys(['nik', 'nik_index', 'bpjs_health_number', 'bpjs_health_number_index', 'bpjs_employment_number', 'bpjs_employment_number_index', ...$milikWna], '[BERUBAH]')];
+    $semua = [...$samar, ...array_fill_keys(['nik', 'nik_index', 'bpjs_health_number', 'bpjs_health_number_index', 'bpjs_employment_number', 'bpjs_employment_number_index', 'npwp_number', 'npwp_number_index', ...$milikWna], '[BERUBAH]')];
     expect(AlatUjiOrganisasi::riwayat($karyawan))->toEqual([
         ['created', [], ['employee_number' => 'EMP 01', 'user_id' => $akun->id, ...$semua]],
         ['updated', ['employee_number' => 'EMP 01', 'user_id' => $akun->id, ...$samar], ['employee_number' => 'EMP 02', 'user_id' => $akunLain->id, ...$samar]],

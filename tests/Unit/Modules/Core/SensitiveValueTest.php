@@ -62,6 +62,8 @@ dataset('contoh nilai sensitif', [
     'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, '099J1234567'],
     'paspor' => [SensitiveValue::Passport, 'UJI991234'],
     'izin tinggal' => [SensitiveValue::ResidencePermit, '99UJI2345678'],
+    'NPWP 15 angka' => [SensitiveValue::Npwp, '999999999123456'],
+    'NPWP 16 angka' => [SensitiveValue::Npwp, '0999999999123456'],
 ]);
 
 it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (SensitiveValue $jenis, int $min, int $maks, string $pesan) {
@@ -82,6 +84,7 @@ it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (
     'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, 11, 11, 'Nomor BPJS Ketenagakerjaan ditolak: harus tepat 11 angka atau huruf A sampai Z.'],
     'paspor' => [SensitiveValue::Passport, 5, 20, 'Nomor paspor ditolak: harus 5 sampai 20 angka atau huruf A sampai Z.'],
     'izin tinggal' => [SensitiveValue::ResidencePermit, 5, 30, 'Nomor izin tinggal ditolak: harus 5 sampai 30 angka atau huruf A sampai Z.'],
+    'NPWP' => [SensitiveValue::Npwp, 15, 16, 'NPWP ditolak: harus 15 atau 16 angka.'],
 ]);
 
 it('menghasilkan nilai yang sama saat menyimpan dan mencari, apa pun pemisahnya', function (SensitiveValue $jenis, string $baku) {
@@ -266,6 +269,7 @@ it('menolak karakter lain, bukan membersihkannya diam-diam', function (Sensitive
         [SensitiveValue::BpjsEmployment, '09912345678'],
         [SensitiveValue::Passport, 'UJI991234'],
         [SensitiveValue::ResidencePermit, '99UJI2345678'],
+        [SensitiveValue::Npwp, '0999999999123456'],
     ];
 
     foreach ($contoh as [$jenis, $baku]) {
@@ -278,7 +282,7 @@ it('menolak karakter lain, bukan membersihkannya diam-diam', function (Sensitive
             yield "{$jenis->name} ditambah {$asing}" => [$jenis, $baku.$asing];
         }
 
-        foreach (in_array($jenis, [SensitiveValue::Nik, SensitiveValue::BankAccount, SensitiveValue::BpjsHealth], true) ? ['O', 'o', 'A', 'z'] : [] as $huruf) {
+        foreach (in_array($jenis, [SensitiveValue::Nik, SensitiveValue::BankAccount, SensitiveValue::BpjsHealth, SensitiveValue::Npwp], true) ? ['O', 'o', 'A', 'z'] : [] as $huruf) {
             yield "{$jenis->name} huruf {$huruf}" => [$jenis, substr_replace($baku, $huruf, 5, 1)];
         }
     }
@@ -331,4 +335,28 @@ it('tidak mengubah nama jenis yang dipakai blind index', function (string $nama,
     ['bpjs_employment', SensitiveValue::BpjsEmployment],
     ['passport', SensitiveValue::Passport],
     ['residence_permit', SensitiveValue::ResidencePermit],
+    ['npwp', SensitiveValue::Npwp],
 ]);
+
+it('selalu menolak nomor pengisi di kolom NPWP dan NIK', function (SensitiveValue $jenis, string $alasan, array $ketikan) {
+    expectDitolakNilaiSensitif($jenis, $alasan, ['9990000000999000', '9990.0000 0099-9000', '0000000000000000', '0000 0000 0000 0000', ...$ketikan]);
+})->with([
+    'NPWP' => [SensitiveValue::Npwp, 'ini bukan NPWP karyawan, kosongkan saja', ['000000000000000', '00.000.000.0-000.000']],
+    'NIK' => [SensitiveValue::Nik, 'ini bukan NIK karyawan, isi NIK yang sebenarnya', []],
+]);
+
+it('tetap menerima nomor pengisi di jenis lain, dan nol yang salah panjang ditolak karena panjangnya', function () {
+    foreach ([SensitiveValue::BankAccount, SensitiveValue::Passport, SensitiveValue::ResidencePermit] as $jenis) {
+        expect($jenis->normalize('9990000000999000'))->toBe('9990000000999000')
+            ->and($jenis->normalize('0000000000000000'))->toBe('0000000000000000');
+    }
+
+    expectDitolakNilaiSensitif(SensitiveValue::Npwp, 'harus 15 atau 16 angka', [str_repeat('0', 14), str_repeat('0', 17)]);
+    expectDitolakNilaiSensitif(SensitiveValue::Nik, 'harus tepat 16 angka', [str_repeat('0', 15), str_repeat('0', 17)]);
+});
+
+it('menyamakan NPWP 15 dan 16 angka hanya untuk index, tanpa mengubah jenis lain', function (SensitiveValue $jenis, string $baku) {
+    expect($jenis->indexForm($baku))->toBe($jenis === SensitiveValue::Npwp ? '0999999999123456' : $baku)
+        // Panjang yang sama di jenis lain tidak ikut ditambah nol.
+        ->and(SensitiveValue::BankAccount->indexForm('999999999123456'))->toBe('999999999123456');
+})->with('contoh nilai sensitif');

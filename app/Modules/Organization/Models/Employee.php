@@ -24,6 +24,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  *
  * `residence_permit_expires_on` sengaja tanpa cast: isinya teks `2027-01-31`, tanpa jam dan zona waktu.
  * `nationality` hanya kosong di karyawan yang tercatat sebelum kolomnya ada dan belum diubah sejak itu.
+ *
+ * @property ?string $nik Ditulis di sini, karena Larastan tidak mengenali kolom yang dibuat migrasi lewat perulangan.
  */
 #[UseFactory(EmployeeFactory::class)]
 #[UsePolicy(EmployeePolicy::class)]
@@ -32,7 +34,7 @@ final class Employee extends Model implements Auditable
     /** @use HasFactory<EmployeeFactory> */
     use AuditsSafely, HasEncryptedColumns, HasFactory;
 
-    protected $hidden = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number'];
+    protected $hidden = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number', 'npwp_number'];
 
     /**
      * Tanpa nama, kewarganegaraan, dan masa izin tinggal: isi `audits` tidak bisa dihapus, jadi permintaan
@@ -51,6 +53,7 @@ final class Employee extends Model implements Auditable
             'bpjs_employment_number' => EncryptedColumn::of(SensitiveValue::BpjsEmployment),
             'passport_number' => EncryptedColumn::of(SensitiveValue::Passport),
             'residence_permit_number' => EncryptedColumn::of(SensitiveValue::ResidencePermit),
+            'npwp_number' => EncryptedColumn::of(SensitiveValue::Npwp),
         ];
     }
 

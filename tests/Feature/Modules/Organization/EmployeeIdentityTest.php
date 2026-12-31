@@ -15,17 +15,17 @@ use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
 // Kode wilayah 99 tidak ada, jadi NIK ini tidak bisa milik orang sungguhan. Nomor lainnya juga dikarang.
 const NOMOR_UJI_KARYAWAN = ['nik' => '9971064506900021', 'bpjs_health_number' => '9999988880021', 'bpjs_employment_number' => 'UJIABC70021',
-    'passport_number' => 'PASUJI0099121', 'residence_permit_number' => 'IZINUJI0099121'];
+    'passport_number' => 'PASUJI0099121', 'residence_permit_number' => 'IZINUJI0099121', 'npwp_number' => '0999999999100021'];
 const NOMOR_LAIN_UJI_KARYAWAN = ['nik' => '9971074507900022', 'bpjs_health_number' => '9999977770022', 'bpjs_employment_number' => 'UJIDEF60022',
-    'passport_number' => 'PASUJI0088122', 'residence_permit_number' => 'IZINUJI0088122'];
+    'passport_number' => 'PASUJI0088122', 'residence_permit_number' => 'IZINUJI0088122', 'npwp_number' => '999999999700022'];
 
 // Nomor pertama, tetapi diketik dengan pemisah.
 const KETIKAN_UJI_KARYAWAN = ['nik' => ' 99.7106 450690-0021', 'bpjs_health_number' => "99999-8888\u{A0}0021", 'bpjs_employment_number' => 'uji.abc 70021 ',
-    'passport_number' => ' pas-uji 009.9121', 'residence_permit_number' => "izin/uji\u{A0}0099-121"];
+    'passport_number' => ' pas-uji 009.9121', 'residence_permit_number' => "izin/uji\u{A0}0099-121", 'npwp_number' => ' 0999.9999 9910-0021'];
 
 const KOLOM_UJI_KARYAWAN = ['nik' => ['nik', 'NIK'], 'BPJS Kesehatan' => ['bpjs_health_number', 'Nomor BPJS Kesehatan'],
     'BPJS Ketenagakerjaan' => ['bpjs_employment_number', 'Nomor BPJS Ketenagakerjaan'], 'paspor' => ['passport_number', 'Nomor paspor'],
-    'izin tinggal' => ['residence_permit_number', 'Nomor izin tinggal']];
+    'izin tinggal' => ['residence_permit_number', 'Nomor izin tinggal'], 'NPWP' => ['npwp_number', 'NPWP']];
 
 /** Membawa seluruh isi modelnya ke antrean. */
 class PekerjaanUjiKaryawan implements ShouldQueue
@@ -171,7 +171,11 @@ it('menolak nomor yang sudah dipakai walau ditulis dengan pemisah, tanpa mengiri
 
 it('menolak nomor yang salah format tanpa mengirim atau menampilkannya', function (string $kolom, string $sebutan) {
     // Satu angka lebih, dan untuk yang panjangnya longgar, cukup banyak untuk melewati batasnya.
-    [$lebih, $aturan] = in_array($kolom, ['passport_number', 'residence_permit_number'], true) ? [str_repeat('0', 20), 'harus 5 sampai '] : ['0', 'harus tepat '];
+    [$lebih, $aturan] = match ($kolom) {
+        'passport_number', 'residence_permit_number' => [str_repeat('0', 20), 'harus 5 sampai '],
+        'npwp_number' => ['0', 'harus 15 atau 16 angka'],
+        default => ['0', 'harus tepat '],
+    };
     [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [$kolom => KETIKAN_UJI_KARYAWAN[$kolom].$lebih]));
 
     expect($galat)->toBeInstanceOf(EmployeeRejected::class)
@@ -256,7 +260,7 @@ it('hanya mencatat bahwa nomornya berubah di riwayat, untuk kejadian mana pun', 
 
     expect(AlatUjiOrganisasi::riwayat($karyawan))->toEqual([
         ['created', [], $utuh], ['updated', $semua, $semua], ['updated', $samar('nik'), $samar('nik')], ['deleted', $utuh, []],
-    ])->and($sandi)->toHaveCount(20)
+    ])->and($sandi)->toHaveCount(24)
         ->and(array_filter($sandi, fn (string $satu) => str_contains($teks, $satu)))->toBe([])
         ->and(bocorNomorKaryawan($teks))->toBe([])
         ->and($teks)->not->toContain('JP')->not->toContain('KR')->not->toContain('2027-01-31')->not->toContain('2028-02-29');
@@ -298,9 +302,10 @@ it('membuat karyawan fiktif dengan NIK berawalan 99 dan nomor yang tidak berulan
 });
 
 it('menghapus kolom, index, dan CHECK saat migrasinya turun, lalu memasangnya lagi', function () {
-    // Migrasi data WNA ikut turun, karena CHECK-nya menyebut kolom `nik`.
+    // Migrasi data WNA ikut turun, karena CHECK-nya menyebut kolom `nik`. NPWP ikut turun, supaya urutan kolomnya sama lagi.
     $migrasi = ['--path' => ['database/migrations/2026_12_24_000400_add_identity_numbers_to_employees_table.php',
-        'database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php']];
+        'database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php',
+        'database/migrations/2026_12_31_000200_add_npwp_number_to_employees_table.php']];
     $susunan = fn () => [
         Schema::getColumnListing('employees'),
         DB::table('pg_constraint')->whereRaw("conrelid = 'employees'::regclass")->orderBy('conname')->pluck('conname')->all(),
@@ -311,7 +316,7 @@ it('menghapus kolom, index, dan CHECK saat migrasinya turun, lalu memasangnya la
 
     $this->artisan('migrate:rollback', $migrasi)->assertSuccessful();
     expect($susunan()[0])->toBe(['id', 'employee_number', 'name', 'user_id', 'created_at', 'updated_at'])
-        ->and(preg_grep('/nik|bpjs/', array_merge(...$susunan())))->toBe([])
+        ->and(preg_grep('/nik|bpjs|npwp/', array_merge(...$susunan())))->toBe([])
         ->and(DB::table('employees')->count())->toBe(1);
 
     $this->artisan('migrate', $migrasi)->assertSuccessful();
