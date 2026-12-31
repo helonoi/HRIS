@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Organization\Actions;
 
+use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Events\AssignmentChanged;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Exceptions\MasterDataRejected;
@@ -29,7 +30,8 @@ final readonly class VoidEmployeeAssignment
         DB::transaction(function () use ($wrong): void {
             $voided = $this->voider->void($wrong);
 
-            if (EmployeeAssignment::query()->where('employee_id', $voided->employee_id)->whereNull('voided_at')
+            // Batal bergabung bisa menjadi baris pertama, tetapi bukan penempatan. Sesudahnya, penempatan pertamanya dicatat ulang.
+            if ($voided->status !== AssignmentStatus::DidNotJoin && EmployeeAssignment::query()->where('employee_id', $voided->employee_id)->whereNull('voided_at')
                 ->where('effective_from', '<', $voided->effective_from->format('Y-m-d'))->doesntExist()) {
                 throw new AssignmentRejected('Penempatan pertama tidak bisa dibatalkan, hanya bisa dikoreksi.');
             }
