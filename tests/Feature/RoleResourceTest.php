@@ -41,7 +41,7 @@ function izinPeran(Role $peran): array
 }
 
 /** @return list<array{string, int|null, array<string, string>, array<string, string>}> kejadian, pelaku, nilai lama, dan nilai baru */
-function auditPeran(): array
+function auditSejakAwal(): array
 {
     return DB::table('audits')->where('id', '>', test()->auditAwal)->orderBy('id')->get()
         ->map(fn (object $baris): array => [$baris->event, $baris->user_id, json_decode($baris->old_values, true), json_decode($baris->new_values, true)])->all();
@@ -65,7 +65,7 @@ test('system admin membuka daftar, membuat peran, dan mengubahnya', function () 
         ->assertJsonPath('components.0.effects.redirect', url('/admin/peran'));
 
     expect([$peran->fresh()->name, izinPeran($peran)])->toBe(['Peran Lain', ['View:Role', 'View:User']])
-        ->and(auditPeran())->toBe([
+        ->and(auditSejakAwal())->toBe([
             ['created', $this->admin->id, [], ['name' => 'Peran Baru', 'guard_name' => 'web']],
             ['izin_peran_diganti', $this->admin->id, ['izin_dicabut' => ''], ['izin_ditambah' => 'View:User, ViewAny:User']],
             ['izin_peran_diganti', $this->admin->id, ['izin_dicabut' => 'ViewAny:User'], ['izin_ditambah' => 'View:Role']],
@@ -96,7 +96,7 @@ test('tanpa Update:Role hanya bisa membuat peran kosong', function () {
     $browser->buka('/admin/peran/tambah');
     $browser->panggil(CreateRole::class, 'create', ['data.name' => 'Peran Paksa', 'data.izin' => ['User' => ['View:User']]])->assertForbidden();
     expect(Role::query()->where('name', 'Peran Paksa')->exists())->toBeFalse()
-        ->and(array_column(auditPeran(), 0))->toBe(['created']);
+        ->and(array_column(auditSejakAwal(), 0))->toBe(['created']);
 });
 
 test('peran sendiri dan peran system admin tidak bisa diubah', function () {
@@ -119,7 +119,7 @@ test('peran sendiri dan peran system admin tidak bisa diubah', function () {
     $this->staf->removeRole($this->peran);
     DB::listen(fn (QueryExecuted $query) => str_starts_with($query->sql, 'select count(*) as "aggregate" from "roles" where "name"') && $this->staf->assignRole($this->peran));
     $browser->panggil(EditRole::class, 'save', ['data.name' => 'Nama Paksa'])->assertForbidden();
-    expect([$this->peran->fresh()->name, izinPeran($this->peran), auditPeran()])->toBe(['Staf Fiktif', ['Update:Karangan', 'View:User'], []]);
+    expect([$this->peran->fresh()->name, izinPeran($this->peran), auditSejakAwal()])->toBe(['Staf Fiktif', ['Update:Karangan', 'View:User'], []]);
 });
 
 test('izin yang tidak terdaftar ditolak tanpa perubahan', function (array $isian, string $kolom) {
@@ -132,7 +132,7 @@ test('izin yang tidak terdaftar ditolak tanpa perubahan', function (array $isian
         expect($browser->galat($halaman))->toBe([$kolom => ['Izin yang dipilih tidak terdaftar.']]);
     }
 
-    expect([Role::query()->count(), $this->peran->fresh()->name, izinPeran($this->peran), auditPeran()])
+    expect([Role::query()->count(), $this->peran->fresh()->name, izinPeran($this->peran), auditSejakAwal()])
         ->toBe([$jumlah, 'Staf Fiktif', ['Update:Karangan', 'View:User'], []]);
 })->with([
     'di kelompok yang ada' => [['data.izin.Role' => ['View:Role', 'Hapus:Role']], 'data.izin.Role.1'],
@@ -163,7 +163,7 @@ test('perubahan izin batal bila namanya gagal disimpan', function () {
     Role::updating(fn () => throw new RuntimeException('Galat karangan'));
     $browser->panggil(EditRole::class, 'save', ['data.name' => 'Staf Baru', 'data.izin.User' => []])->assertServerError();
 
-    expect([izinPeran($this->peran), auditPeran()])->toBe([['Update:Karangan', 'View:User'], []]);
+    expect([izinPeran($this->peran), auditSejakAwal()])->toBe([['Update:Karangan', 'View:User'], []]);
 });
 
 test('nama peran yang salah ditolak', function (string $nama, string $pesan) {
@@ -171,7 +171,7 @@ test('nama peran yang salah ditolak', function (string $nama, string $pesan) {
     $browser->buka('/admin/peran/tambah');
     $browser->panggil(CreateRole::class, 'create', ['data.name' => $nama]);
 
-    expect($browser->galat(CreateRole::class))->toBe(['data.name' => [$pesan]])->and(auditPeran())->toBe([]);
+    expect($browser->galat(CreateRole::class))->toBe(['data.name' => [$pesan]])->and(auditSejakAwal())->toBe([]);
 })->with([
     'kosong' => ['  ', 'Nama peran wajib diisi.'],
     'terlalu panjang' => [str_repeat('a', 256), 'Nama peran maksimal 255 karakter.'],
@@ -206,5 +206,5 @@ test('peran tidak bisa dihapus dari halaman mana pun', function () {
         $browser->panggil($halaman, 'callMountedAction')->assertOk();
     }
 
-    expect($this->peran->fresh())->not->toBeNull()->and(auditPeran())->toBe([]);
+    expect($this->peran->fresh())->not->toBeNull()->and(auditSejakAwal())->toBe([]);
 });
