@@ -21,7 +21,7 @@ final class AssignmentRules
 
     /**
      * @param  AssignmentReasonCode|null  $reason  Null untuk alasan buatan HR.
-     * @param  EmployeeAssignment|null  $replaced  Baris yang digantikan, yang masih bekerja. Null untuk penempatan pertama.
+     * @param  EmployeeAssignment|null  $replaced  Baris yang digantikan, yang masih bekerja. Null untuk penempatan pertama, termasuk saat masuk lagi.
      * @param  EmployeeAssignment|null  $next  Perubahan berikutnya yang sudah tercatat.
      *
      * @throws AssignmentRejected

@@ -52,6 +52,8 @@ final readonly class SaveEmployeeAssignment
      * @param  EmployeeAssignment|null  $corrected  Hanya untuk CorrectEmployeeAssignment: baris salah yang baru dibatalkan di
      *                                              transaksi yang sama. $seenAssignmentId tidak dipakai, dan atasan yang
      *                                              tidak disentuh disalin dari baris ini.
+     * @param  bool  $rejoining  Hanya untuk RejoinEmployee: menyusul tanggal keluar atau batal bergabung. $seenAssignmentId
+     *                           tidak dipakai, karena yang diperiksa adalah statusnya.
      * @return AssignmentSnapshot Penempatan yang baru disimpan, beserta rentang tanggalnya.
      *
      * @throws AssignmentRangeUnconfirmed Rentang tanggalnya berbeda dari yang dikonfirmasi. Tidak ada yang tersimpan.
@@ -73,12 +75,13 @@ final readonly class SaveEmployeeAssignment
         ?DateTimeInterface $confirmedThrough,
         Employee|ManagerOption $manager = ManagerOption::Unchanged,
         ?EmployeeAssignment $corrected = null,
+        bool $rejoining = false,
     ): AssignmentSnapshot {
         $day = EffectiveDate::day($effectiveFrom);
         $confirmedDay = $confirmedThrough === null ? null : EffectiveDate::day($confirmedThrough);
 
         try {
-            return DB::transaction(function () use ($employee, $effectiveFrom, $day, $status, $legalEntity, $branch, $department, $position, $reason, $recorder, $seenAssignmentId, $confirmedDay, $manager, $corrected): AssignmentSnapshot {
+            return DB::transaction(function () use ($employee, $effectiveFrom, $day, $status, $legalEntity, $branch, $department, $position, $reason, $recorder, $seenAssignmentId, $confirmedDay, $manager, $corrected, $rejoining): AssignmentSnapshot {
                 // Harus perintah pertama, supaya semua yang dibaca sesudahnya sudah memuat perubahan orang sebelumnya.
                 // Seluruh tabelnya, bukan satu karyawan, karena lingkaran atasan melibatkan banyak orang. Pembaca tidak menunggu.
                 DB::statement('LOCK TABLE employee_assignments IN SHARE ROW EXCLUSIVE MODE');
@@ -86,7 +89,19 @@ final readonly class SaveEmployeeAssignment
                 $rows = EmployeeAssignment::query()->where('employee_id', $employee->id)->whereNull('voided_at');
                 $replaced = $rows->clone()->where('effective_from', '<=', $day)->orderByDesc('effective_from')->first();
                 $next = $rows->clone()->where('effective_from', '>', $day)->orderBy('effective_from')->first();
-                self::checkReplaced($replaced, $next, $seenAssignmentId, $corrected);
+
+                if ($corrected !== null) {
+                    // Yang dikoreksi penempatan masuk lagi, dan penggantinya masih menyusul tanggal keluar yang sama.
+                    $before = $rows->clone()->where('effective_from', '<', $corrected->effective_from->format('Y-m-d'))->orderByDesc('effective_from')->first();
+                    $rejoining = $before?->status->isWorking() === false && $before->id === $replaced?->id;
+                }
+
+                self::checkReplaced($replaced, $next, $day, $seenAssignmentId, $corrected, $rejoining);
+
+                // Selanjutnya diperiksa seperti penempatan pertama, tanpa membandingkannya dengan masa kerja sebelumnya.
+                if ($rejoining) {
+                    $replaced = null;
+                }
 
                 // Alasannya dibaca ulang dan dikunci, supaya tidak dinonaktifkan orang lain sebelum tersimpan.
                 $currentReason = AssignmentReason::query()->sharedLock()->find($reason->id);
@@ -172,14 +187,19 @@ final readonly class SaveEmployeeAssignment
     }
 
     /** @throws AssignmentRejected */
-    private static function checkReplaced(?EmployeeAssignment $replaced, ?EmployeeAssignment $next, ?int $seenAssignmentId, ?EmployeeAssignment $corrected): void
+    private static function checkReplaced(?EmployeeAssignment $replaced, ?EmployeeAssignment $next, string $day, ?int $seenAssignmentId, ?EmployeeAssignment $corrected, bool $rejoining): void
     {
+        $ended = $replaced?->status->isWorking() === false;
+
         $message = match (true) {
             // Penempatan pertama yang dikoreksi memang tidak menggantikan apa pun.
             $replaced === null && $next !== null && ($corrected === null || $corrected->effective_from > $next->effective_from) => 'Tanggal ini sebelum penempatan pertama karyawan ini, yang mulai '
                 .$next->effective_from->translatedFormat('j F Y').'. Koreksi penempatan pertama itu.',
-            in_array($replaced?->status, [AssignmentStatus::Exited, AssignmentStatus::DidNotJoin], true) => 'Karyawan ini sudah keluar atau batal bergabung pada tanggal ini.',
-            $corrected === null && $replaced?->id !== $seenAssignmentId => 'Penempatan karyawan ini sudah berubah sejak halaman dibuka. Muat ulang halaman, lalu periksa lagi.',
+            $ended && ! $rejoining => 'Karyawan ini sudah keluar atau batal bergabung pada tanggal ini.',
+            $rejoining && ! $ended => 'Masuk lagi hanya untuk karyawan yang sudah keluar atau batal bergabung pada tanggal ini.',
+            $rejoining && $replaced->effective_from->format('Y-m-d') === $day => 'Ini hari pertama karyawan ini tidak bekerja, jadi paling cepat ia masuk lagi besoknya. Bila ia tidak pernah berhenti, batalkan keluar atau batal bergabungnya.',
+            $rejoining && $corrected === null && $next !== null => 'Karyawan ini sudah tercatat masuk lagi mulai '.$next->effective_from->translatedFormat('j F Y').'. Koreksi penempatan itu.',
+            $corrected === null && ! $rejoining && $replaced?->id !== $seenAssignmentId => 'Penempatan karyawan ini sudah berubah sejak halaman dibuka. Muat ulang halaman, lalu periksa lagi.',
             default => null,
         };
 
