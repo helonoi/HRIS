@@ -56,7 +56,7 @@ it('gagal bila ada model yang tidak bisa dimuat atau tidak ada yang ditemukan', 
 ]);
 
 it('melaporkan semua nilai cocok, dan hanya membaca', function () {
-    Employee::factory()->create();
+    Employee::factory()->withNpwp(15)->create();
     Employee::factory()->foreigner()->create();
     DB::table('employees')->insert(['nik' => null, 'nik_index' => null, ...Employee::factory()->foreigner()->make(['bpjs_health_number' => null])->getAttributes()]);
     $kueri = [];
@@ -69,7 +69,7 @@ it('melaporkan semua nilai cocok, dan hanya membaca', function () {
 
     expect($kode)->toBe(0)
         ->and($keluaran)->toBe($hasil('nik', 1).$hasil('bpjs_health_number', 2).$hasil('bpjs_employment_number', 3)
-            .$hasil('passport_number', 2).$hasil('residence_permit_number', 2))
+            .$hasil('passport_number', 2).$hasil('residence_permit_number', 2).$hasil('npwp_number', 1))
         ->and(array_unique($kueri))->toBe(['select']);
 });
 

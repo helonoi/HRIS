@@ -9,6 +9,7 @@ use App\Modules\Core\Contracts\SensitiveValue;
 use App\Modules\Core\Encryption\PiiDecryptionFailed;
 use App\Modules\Core\Encryption\PiiKeys;
 use App\Modules\Core\Models\File;
+use App\Modules\Organization\Models\Employee;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Encryption\Encrypter;
@@ -103,6 +104,22 @@ it('menyimpan ciphertext dan blind index, dan membacanya kembali', function () {
         ->and($index)->toBe(hash_hmac('sha256', NIK_KOLOM_ENKRIPSI, hash_hmac('sha256', 'nik', $kunci['index'], true)))
         ->and([$model->nik, $model->fresh()->nik])->toBe([NIK_KOLOM_ENKRIPSI, NIK_KOLOM_ENKRIPSI]);
 });
+
+it('menghitung index dari nilai yang tersimpan, kecuali NPWP yang selalu dari bentuk 16 digitnya', function (string $kolom, string $jenis, string $nilai, string $untukIndex) {
+    // WNA, karena nomornya paling lengkap.
+    Employee::factory()->foreigner()->create([$kolom => $nilai]);
+
+    expect(Employee::query()->sole()->{$kolom})->toBe($nilai)
+        ->and(DB::table('employees')->value("{$kolom}_index"))->toBe(hash_hmac('sha256', $untukIndex, hash_hmac('sha256', $jenis, PiiKeys::load()['index'], true)));
+})->with([
+    ['nik', 'nik', NIK_KOLOM_ENKRIPSI, NIK_KOLOM_ENKRIPSI],
+    ['bpjs_health_number', 'bpjs_health', '9999988880007', '9999988880007'],
+    ['bpjs_employment_number', 'bpjs_employment', 'UJIABC70007', 'UJIABC70007'],
+    ['passport_number', 'passport', 'PASUJI0099107', 'PASUJI0099107'],
+    ['residence_permit_number', 'residence_permit', 'IZINUJI0099107', 'IZINUJI0099107'],
+    ['npwp_number', 'npwp', '999999999111007', '0999999999111007'],
+    ['npwp_number', 'npwp', '0999999999111007', '0999999999111007'],
+]);
 
 it('tidak menampilkan nilai dan index di toArray() dan toJson()', function () {
     $model = ModelUjiKolomEnkripsi::create(['nama' => 'Uji', 'nik' => NIK_KOLOM_ENKRIPSI]);

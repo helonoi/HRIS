@@ -6,6 +6,7 @@ use App\Modules\Organization\Exceptions\EmployeeRejected;
 use App\Modules\Organization\Models\Employee;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Artisan;
@@ -15,17 +16,17 @@ use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
 // Kode wilayah 99 tidak ada, jadi NIK ini tidak bisa milik orang sungguhan. Nomor lainnya juga dikarang.
 const NOMOR_UJI_KARYAWAN = ['nik' => '9971064506900021', 'bpjs_health_number' => '9999988880021', 'bpjs_employment_number' => 'UJIABC70021',
-    'passport_number' => 'PASUJI0099121', 'residence_permit_number' => 'IZINUJI0099121'];
+    'passport_number' => 'PASUJI0099121', 'residence_permit_number' => 'IZINUJI0099121', 'npwp_number' => '0999999999111021'];
 const NOMOR_LAIN_UJI_KARYAWAN = ['nik' => '9971074507900022', 'bpjs_health_number' => '9999977770022', 'bpjs_employment_number' => 'UJIDEF60022',
-    'passport_number' => 'PASUJI0088122', 'residence_permit_number' => 'IZINUJI0088122'];
+    'passport_number' => 'PASUJI0088122', 'residence_permit_number' => 'IZINUJI0088122', 'npwp_number' => '999999999222022'];
 
 // Nomor pertama, tetapi diketik dengan pemisah.
 const KETIKAN_UJI_KARYAWAN = ['nik' => ' 99.7106 450690-0021', 'bpjs_health_number' => "99999-8888\u{A0}0021", 'bpjs_employment_number' => 'uji.abc 70021 ',
-    'passport_number' => ' pas-uji 009.9121', 'residence_permit_number' => "izin/uji\u{A0}0099-121"];
+    'passport_number' => ' pas-uji 009.9121', 'residence_permit_number' => "izin/uji\u{A0}0099-121", 'npwp_number' => "09.999.999.99\u{A0}11-1021"];
 
 const KOLOM_UJI_KARYAWAN = ['nik' => ['nik', 'NIK'], 'BPJS Kesehatan' => ['bpjs_health_number', 'Nomor BPJS Kesehatan'],
     'BPJS Ketenagakerjaan' => ['bpjs_employment_number', 'Nomor BPJS Ketenagakerjaan'], 'paspor' => ['passport_number', 'Nomor paspor'],
-    'izin tinggal' => ['residence_permit_number', 'Nomor izin tinggal']];
+    'izin tinggal' => ['residence_permit_number', 'Nomor izin tinggal'], 'NPWP' => ['npwp_number', 'NPWP']];
 
 /** Membawa seluruh isi modelnya ke antrean. */
 class PekerjaanUjiKaryawan implements ShouldQueue
@@ -171,7 +172,11 @@ it('menolak nomor yang sudah dipakai walau ditulis dengan pemisah, tanpa mengiri
 
 it('menolak nomor yang salah format tanpa mengirim atau menampilkannya', function (string $kolom, string $sebutan) {
     // Satu angka lebih, dan untuk yang panjangnya longgar, cukup banyak untuk melewati batasnya.
-    [$lebih, $aturan] = in_array($kolom, ['passport_number', 'residence_permit_number'], true) ? [str_repeat('0', 20), 'harus 5 sampai '] : ['0', 'harus tepat '];
+    [$lebih, $aturan] = match ($kolom) {
+        'passport_number', 'residence_permit_number' => [str_repeat('0', 20), 'harus 5 sampai '],
+        'npwp_number' => ['0', 'harus 15 atau 16 angka.'],
+        default => ['0', 'harus tepat '],
+    };
     [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [$kolom => KETIKAN_UJI_KARYAWAN[$kolom].$lebih]));
 
     expect($galat)->toBeInstanceOf(EmployeeRejected::class)
@@ -256,7 +261,7 @@ it('hanya mencatat bahwa nomornya berubah di riwayat, untuk kejadian mana pun', 
 
     expect(AlatUjiOrganisasi::riwayat($karyawan))->toEqual([
         ['created', [], $utuh], ['updated', $semua, $semua], ['updated', $samar('nik'), $samar('nik')], ['deleted', $utuh, []],
-    ])->and($sandi)->toHaveCount(20)
+    ])->and($sandi)->toHaveCount(24)
         ->and(array_filter($sandi, fn (string $satu) => str_contains($teks, $satu)))->toBe([])
         ->and(bocorNomorKaryawan($teks))->toBe([])
         ->and($teks)->not->toContain('JP')->not->toContain('KR')->not->toContain('2027-01-31')->not->toContain('2028-02-29');
@@ -297,10 +302,98 @@ it('membuat karyawan fiktif dengan NIK berawalan 99 dan nomor yang tidak berulan
         ->and($karyawan->unique('nationality')->pluck('nationality')->all())->toBe(['ID']);
 });
 
+it('membuat NPWP fiktif hanya bila diminta, dalam bentuk 15 maupun 16 digit', function (int $digit, string $pola) {
+    $nomor = Employee::factory()->withNpwp($digit)->count(20)->create()->fresh()->pluck('npwp_number');
+
+    expect($nomor->unique())->toHaveCount(20)->each->toMatch($pola)
+        ->and(Employee::factory()->create()->npwp_number)->toBeNull()
+        ->and(Employee::factory()->withNpwp($digit)->create(['npwp_number' => null])->npwp_number)->toBeNull()
+        ->and(array_keys(Employee::factory()->withNpwp($digit)->raw()))->not->toContain('npwp_number');
+})->with([[15, '/^9{9}\d{6}$/'], [16, '/^09{9}\d{6}$/']]);
+
+it('menemukan dan menolak NPWP ganda lewat bentuk 15 maupun 16 digitnya, apa pun yang tersimpan', function (string $tersimpan, array $bentukLain) {
+    $simpan = app(SaveEmployee::class);
+    $pemilik = $simpan->handle('EMP 01', 'Rahasia Satu', null, numbers: [...AlatUjiOrganisasi::wni(), 'npwp_number' => $tersimpan]);
+    Employee::factory()->withNpwp()->create();
+    $semula = teksTabelKaryawan('employees');
+
+    foreach ([$tersimpan, ...$bentukLain] as $bentuk) {
+        $isi = [...AlatUjiOrganisasi::wni(), 'npwp_number' => $bentuk];
+        [$kiriman, $galat] = kirimanKaryawan(fn () => $simpan->handle('EMP 02', 'Uji Dua', null, numbers: $isi));
+
+        expect(Employee::whereEncrypted('npwp_number', $bentuk)->pluck('id')->all())->toBe([$pemilik->id])
+            ->and($galat)->toBeInstanceOf(EmployeeRejected::class)
+            ->and($galat->getMessage())->toBe('NPWP ini sudah dipakai.')
+            ->and($kiriman)->toContain('insert into "employees"')
+            // Tanpa nol di depan, supaya kedua bentuknya terperiksa.
+            ->and(preg_replace('/[^0-9A-Za-z]/', '', $kiriman.$galat))->not->toContain('9999999993')->not->toContain('Rahasia');
+    }
+
+    expect($pemilik->fresh()->npwp_number)->toBe($tersimpan)->and(teksTabelKaryawan('employees'))->toBe($semula);
+})->with([
+    'tersimpan 15 digit' => ['999999999333021', ['0999999999333021', '0999 9999 9933 3021', '99.999.999.9-333.021']],
+    'tersimpan 16 digit' => ['0999999999333021', ['999999999333021', '99.999.999.9-333.021', '0999-9999-9933-3021']],
+]);
+
+it('menolak nomor pengisi di NPWP dan NIK, juga untuk pemakai pertamanya', function (string $kolom, string $nomor) {
+    [$kiriman, $galat] = kirimanKaryawan(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [...AlatUjiOrganisasi::wni(), $kolom => $nomor]));
+    Employee::factory()->withNpwp()->create();
+
+    expect($galat)->toBeInstanceOf(EmployeeRejected::class)
+        ->and($galat->getMessage())->toBe(['nik' => 'NIK ditolak: ini bukan NIK karyawan, isi NIK yang sebenarnya.', 'npwp_number' => 'NPWP ditolak: ini bukan NPWP karyawan, kosongkan saja.'][$kolom])
+        ->and($kiriman)->toBe('')
+        ->and(Employee::whereEncrypted($kolom, $nomor)->count())->toBe(0);
+})->with(['nik', 'npwp_number'])->with(['9990000000999000', '9990.0000-0099 9000', '0000000000000000', '0000 0000 0000 0000']);
+
+it('menolak NPWP 15 angka nol', function (string $nomor) {
+    expect(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Uji Satu', null, numbers: [...AlatUjiOrganisasi::wni(), 'npwp_number' => $nomor]))
+        ->toThrow(EmployeeRejected::class, 'NPWP ditolak: ini bukan NPWP karyawan, kosongkan saja.')
+        ->and(Employee::whereEncrypted('npwp_number', $nomor)->count())->toBe(0);
+})->with(['000000000000000', '00.000.000.0-000.000']);
+
+it('menolak NPWP yang sama dengan NIK sebelum mengirim apa pun, yang mana pun yang diubah', function (string $nik, string $npwp) {
+    $simpan = app(SaveEmployee::class);
+    $wni = Employee::factory()->create(['nik' => $nik]);
+    $wna = Employee::factory()->foreigner()->create(['npwp_number' => $npwp]);
+    $semula = teksTabelKaryawan('employees');
+
+    foreach ([[new Employee, ['nationality' => 'ID', 'nik' => $nik, 'npwp_number' => $npwp]], [$wni->fresh(), ['npwp_number' => $npwp]], [$wna->fresh(), ['nik' => $nik]]] as [$karyawan, $isi]) {
+        [$kiriman, $galat] = kirimanKaryawan(fn () => $simpan->handle('EMP 01', 'Uji Satu', null, $karyawan, $isi));
+
+        expect($galat)->toBeInstanceOf(EmployeeRejected::class)
+            ->and($galat->getMessage())->toBe('NPWP ini sama dengan NIK. Kosongkan NPWP-nya, karena NIK sudah berlaku sebagai NPWP.')
+            ->and($kiriman)->toBe('')
+            ->and(preg_replace('/\D/', '', (string) $galat))->not->toContain('9971064506');
+    }
+
+    expect(teksTabelKaryawan('employees'))->toBe($semula);
+    $wni->delete();
+
+    // WNA yang mendapat NIK: NIK diisi dan NPWP dikosongkan dalam satu penyimpanan.
+    $simpan->handle('EMP 01', 'Uji Satu', null, $wna->fresh(), ['nik' => $nik, 'npwp_number' => null]);
+    expect([$wna->fresh()->nik, $wna->fresh()->npwp_number])->toBe([$nik, null]);
+})->with(['sama persis' => ['9971064506900021', '9971064506900021'], 'dengan pemisah' => ['9971064506900021', '9971.0645.0690.0021']]);
+
+it('tetap bisa mengubah karyawan yang NIK atau NPWP-nya rusak, dan tetap menolak NPWP yang sama dengan NIK', function (string $rusak, string $lain) {
+    $simpan = app(SaveEmployee::class);
+    // Keduanya berkode wilayah 99, karena bergantian dipakai sebagai NIK.
+    $nomor = ['nik' => NOMOR_UJI_KARYAWAN['nik'], 'npwp_number' => '9971084508900023'];
+    $karyawan = Employee::factory()->create($nomor);
+    DB::table('employees')->update([$rusak => new Encrypter(random_bytes(32), 'aes-256-cbc')->encryptString($nomor[$rusak])]);
+    $ubah = fn (array $isi) => $simpan->handle('EMP 01', 'Uji Dua', null, $karyawan->fresh(), $isi);
+
+    expect($ubah([])->name)->toBe('Uji Dua')
+        ->and(fn () => $ubah([$lain => $nomor[$rusak]]))->toThrow(EmployeeRejected::class, 'NPWP ini sama dengan NIK.')
+        ->and(fn () => $ubah([$rusak => $nomor[$lain]]))->toThrow(EmployeeRejected::class, 'NPWP ini sama dengan NIK.')
+        ->and($ubah([$lain => NOMOR_LAIN_UJI_KARYAWAN[$lain]])->fresh()->{$lain})->toBe(NOMOR_LAIN_UJI_KARYAWAN[$lain])
+        ->and($ubah([$rusak => $nomor[$rusak]])->fresh()->{$rusak})->toBe($nomor[$rusak]);
+})->with(['NIK rusak' => ['nik', 'npwp_number'], 'NPWP rusak' => ['npwp_number', 'nik']]);
+
 it('menghapus kolom, index, dan CHECK saat migrasinya turun, lalu memasangnya lagi', function () {
-    // Migrasi data WNA ikut turun, karena CHECK-nya menyebut kolom `nik`.
+    // Migrasi data WNA ikut turun, karena CHECK-nya menyebut kolom `nik`. Migrasi NPWP juga, supaya semua kolomnya teruji.
     $migrasi = ['--path' => ['database/migrations/2026_12_24_000400_add_identity_numbers_to_employees_table.php',
-        'database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php']];
+        'database/migrations/2026_12_24_000500_add_nationality_to_employees_table.php',
+        'database/migrations/2026_12_31_000200_add_npwp_number_to_employees_table.php']];
     $susunan = fn () => [
         Schema::getColumnListing('employees'),
         DB::table('pg_constraint')->whereRaw("conrelid = 'employees'::regclass")->orderBy('conname')->pluck('conname')->all(),
@@ -311,7 +404,7 @@ it('menghapus kolom, index, dan CHECK saat migrasinya turun, lalu memasangnya la
 
     $this->artisan('migrate:rollback', $migrasi)->assertSuccessful();
     expect($susunan()[0])->toBe(['id', 'employee_number', 'name', 'user_id', 'created_at', 'updated_at'])
-        ->and(preg_grep('/nik|bpjs/', array_merge(...$susunan())))->toBe([])
+        ->and(preg_grep('/nik|bpjs|npwp/', array_merge(...$susunan())))->toBe([])
         ->and(DB::table('employees')->count())->toBe(1);
 
     $this->artisan('migrate', $migrasi)->assertSuccessful();

@@ -30,7 +30,7 @@ beforeEach(function () {
 });
 
 it('membuat pencarian menemukan semua data, dan hanya mengubah index', function () {
-    $karyawan = [Employee::factory()->create(), Employee::factory()->foreigner()->create(), Employee::factory()->create(['bpjs_health_number' => null])];
+    $karyawan = [Employee::factory()->withNpwp(15)->create(), Employee::factory()->foreigner()->create(), Employee::factory()->create(['bpjs_health_number' => null])];
     DB::table('employees')->update(['updated_at' => '2020-01-01 00:00:00+00']);
     $index = array_flip(array_map(fn (string $kolom): string => "{$kolom}_index", Alat::KOLOM_KARYAWAN));
     $lain = fn (): array => array_map(fn (array $baris): array => array_diff_key($baris, $index), isiTabelUjiKunci('employees')[0]);
@@ -43,7 +43,8 @@ it('membuat pencarian menemukan semua data, dan hanya mengubah index', function 
     expect($kode)->toBe(0)
         ->and($keluaran)->toContain('employees.nik: 2 dihitung ulang, 0 sudah cocok, 0 tidak terbuka, 0 salah format, 0 ditolak database, 0 bernomor sama',
             'employees.bpjs_health_number: 2 dihitung ulang', 'employees.bpjs_employment_number: 3 dihitung ulang',
-            'employees.passport_number: 1 dihitung ulang', 'employees.residence_permit_number: 1 dihitung ulang')
+            'employees.passport_number: 1 dihitung ulang', 'employees.residence_permit_number: 1 dihitung ulang',
+            'employees.npwp_number: 1 dihitung ulang')
         ->and($lain())->toBe($semula)
         ->and(DB::table('audits')->count())->toBe($audits);
 
@@ -53,7 +54,9 @@ it('membuat pencarian menemukan semua data, dan hanya mengubah index', function 
         }
     }
 
-    expect(Alat::jalankan('data-pribadi:periksa')[0])->toBe(0);
+    // NPWP 15 digit juga ditemukan lewat bentuk 16 digitnya.
+    expect(Employee::whereEncrypted('npwp_number', '0'.$karyawan[0]->npwp_number)->pluck('id')->all())->toBe([$karyawan[0]->id])
+        ->and(Alat::jalankan('data-pribadi:periksa')[0])->toBe(0);
 
     [$kode, $keluaran] = Alat::jalankan('data-pribadi:hitung-ulang-index');
     expect($kode)->toBe(0)->and($keluaran)->toContain('employees.nik: 0 dihitung ulang, 2 sudah cocok', 'buat ulang cache config');

@@ -9,7 +9,7 @@ use SensitiveParameter;
 /**
  * Jenis nomor pribadi yang dienkripsi, beserta aturan merapikan dan memeriksanya.
  *
- * Nilai case dan hasil normalize() ikut menentukan blind index. Mengubah salah satunya setelah ada
+ * Nilai case dan hasil normalizeForSearch() menentukan blind index. Mengubah salah satunya setelah ada
  * data tersimpan membuat data lama tidak ditemukan lagi.
  */
 enum SensitiveValue: string
@@ -31,8 +31,14 @@ enum SensitiveValue: string
     /** Izin tinggal WNA, misalnya KITAS atau KITAP. */
     case ResidencePermit = 'residence_permit';
 
+    /** Boleh 15 digit seperti di kartu lama. Bentuk 16 digitnya adalah nol ditambah nomor itu. */
+    case Npwp = 'npwp';
+
     /** Spasi, karakter kontrol, karakter tak terlihat, tanda hubung, garis miring, dan kurung. Belum titik dan koma. */
     private const string SEPARATORS_EXCEPT_DECIMAL = '#[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}\-\x{2010}\x{2011}/()]+#u';
+
+    /** NPWP sementara dari DJP untuk siapa pun yang belum punya NPWP. */
+    private const string TEMPORARY_NPWP = '9990000000999000';
 
     /**
      * Bentuk baku untuk disimpan, atau null bila kosong.
@@ -72,7 +78,7 @@ enum SensitiveValue: string
         $reason = match (true) {
             // Dihitung dari teks asli, karena tanpa pemisah dua nomor menyatu menjadi satu nomor.
             in_array($this, [self::BankAccount, self::Passport, self::ResidencePermit], true) && self::holdsSeveralAccounts($value) => 'berisi lebih dari satu nomor, isi satu '.($this === self::BankAccount ? 'rekening' : 'nomor').' saja',
-            in_array($this, [self::Nik, self::BankAccount, self::BpjsHealth], true) => null,
+            in_array($this, [self::Nik, self::BankAccount, self::BpjsHealth, self::Npwp], true) => null,
             preg_match('/[0-9]/', $text) !== 1 => 'tidak memuat angka',
             // Tanda minus pangkatnya sudah terbuang sebagai tanda hubung.
             preg_match('/\A[.,]*[0-9]+[.,][0-9]+E[0-9]+[.,]*\z/i', $decimalText) === 1 => 'berupa notasi ilmiah dari Excel, isi ulang sebagai teks',
@@ -88,16 +94,37 @@ enum SensitiveValue: string
             self::BpjsEmployment => ['/\A[0-9A-Z]{11}\z/', 'harus tepat 11 angka atau huruf A sampai Z'],
             self::Passport => ['/\A[0-9A-Z]{5,20}\z/', 'harus 5 sampai 20 angka atau huruf A sampai Z'],
             self::ResidencePermit => ['/\A[0-9A-Z]{5,30}\z/', 'harus 5 sampai 30 angka atau huruf A sampai Z'],
+            self::Npwp => ['/\A[0-9]{15,16}\z/', 'harus 15 atau 16 angka'],
         };
 
-        return $reason === null && preg_match($pattern, $text) === 1 ? $text : throw new InvalidSensitiveValue($this, $reason ?? $rule);
+        if ($reason !== null || preg_match($pattern, $text) !== 1) {
+            throw new InvalidSensitiveValue($this, $reason ?? $rule);
+        }
+
+        // Dipakai bersama oleh banyak orang, jadi orang kedua akan ditolak dengan pesan "sudah dipakai" yang membingungkan.
+        $placeholder = match ($this) {
+            self::Nik => 'ini bukan NIK karyawan, isi NIK yang sebenarnya',
+            self::Npwp => 'ini bukan NPWP karyawan, kosongkan saja',
+            default => null,
+        };
+
+        if ($placeholder !== null && ($text === self::TEMPORARY_NPWP || trim($text, '0') === '')) {
+            throw new InvalidSensitiveValue($this, $placeholder);
+        }
+
+        return $text;
     }
 
-    /** Bentuk baku untuk mencari. Null berarti tidak ada hasil, karena masukannya kosong atau salah format. */
+    /**
+     * Bentuk baku untuk mencari dan untuk blind index. Sama dengan normalize(), kecuali NPWP yang selalu 16 digit.
+     * Null berarti tidak ada hasil, karena masukannya kosong atau salah format.
+     */
     public function normalizeForSearch(#[SensitiveParameter] mixed $value): ?string
     {
         try {
-            return $this->normalize($value);
+            $normalized = $this->normalize($value);
+
+            return $this === self::Npwp && $normalized !== null ? str_pad($normalized, 16, '0', STR_PAD_LEFT) : $normalized;
         } catch (InvalidSensitiveValue) {
             return null;
         }
@@ -133,6 +160,7 @@ enum SensitiveValue: string
             self::BpjsEmployment => 'Nomor BPJS Ketenagakerjaan',
             self::Passport => 'Nomor paspor',
             self::ResidencePermit => 'Nomor izin tinggal',
+            self::Npwp => 'NPWP',
         };
     }
 }

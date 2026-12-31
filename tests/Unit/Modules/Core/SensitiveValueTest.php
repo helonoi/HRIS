@@ -62,6 +62,7 @@ dataset('contoh nilai sensitif', [
     'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, '099J1234567'],
     'paspor' => [SensitiveValue::Passport, 'UJI991234'],
     'izin tinggal' => [SensitiveValue::ResidencePermit, '99UJI2345678'],
+    'NPWP' => [SensitiveValue::Npwp, '0999999999123456'],
 ]);
 
 it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (SensitiveValue $jenis, int $min, int $maks, string $pesan) {
@@ -82,6 +83,7 @@ it('menerima panjang yang pas saja, dan mempertahankan nol di depan', function (
     'BPJS Ketenagakerjaan' => [SensitiveValue::BpjsEmployment, 11, 11, 'Nomor BPJS Ketenagakerjaan ditolak: harus tepat 11 angka atau huruf A sampai Z.'],
     'paspor' => [SensitiveValue::Passport, 5, 20, 'Nomor paspor ditolak: harus 5 sampai 20 angka atau huruf A sampai Z.'],
     'izin tinggal' => [SensitiveValue::ResidencePermit, 5, 30, 'Nomor izin tinggal ditolak: harus 5 sampai 30 angka atau huruf A sampai Z.'],
+    'NPWP' => [SensitiveValue::Npwp, 15, 16, 'NPWP ditolak: harus 15 atau 16 angka.'],
 ]);
 
 it('menghasilkan nilai yang sama saat menyimpan dan mencari, apa pun pemisahnya', function (SensitiveValue $jenis, string $baku) {
@@ -171,6 +173,29 @@ it('menolak akhiran ,0 dan ,00 dari Excel berbahasa Indonesia', function (Sensit
 
     expectDitolakNilaiSensitif($jenis, 'berakhiran ,0 atau ,00 dari Excel, isi ulang sebagai teks', $ketikan);
 })->with('contoh nilai sensitif');
+
+it('mencari NPWP 15 digit lewat bentuk 16 digitnya, tetapi menyimpannya seperti yang diisi', function (string $ketikan, string $disimpan) {
+    expect(SensitiveValue::Npwp->normalize($ketikan))->toBe($disimpan)
+        ->and(SensitiveValue::Npwp->normalizeForSearch($ketikan))->toBe('0999999999123456');
+})->with([['999999999123456', '999999999123456'], ['99.999.999.9-123.456', '999999999123456'], ['0999 9999 9912 3456', '0999999999123456']]);
+
+it('tidak mengubah NPWP 16 digit yang tidak berawalan nol', function () {
+    expect(SensitiveValue::Npwp->normalize(NIK_NILAI_SENSITIF))->toBe(NIK_NILAI_SENSITIF)
+        ->and(SensitiveValue::Npwp->normalizeForSearch(NIK_NILAI_SENSITIF))->toBe(NIK_NILAI_SENSITIF);
+});
+
+it('menolak nomor pengisi yang dipakai bersama oleh banyak orang', function () {
+    $enamBelas = ['9990000000999000', '9990.0000 0099-9000', str_repeat('0', 16), '0000 0000-0000 0000'];
+
+    expectDitolakNilaiSensitif(SensitiveValue::Npwp, 'ini bukan NPWP karyawan, kosongkan saja', [...$enamBelas, str_repeat('0', 15), '00.000.000.0-000.000']);
+    expectDitolakNilaiSensitif(SensitiveValue::Nik, 'ini bukan NIK karyawan, isi NIK yang sebenarnya', $enamBelas);
+
+    // Dengan jumlah digit lain, yang salah panjangnya. Jenis nomor lain tidak terkena aturan ini.
+    expectDitolakNilaiSensitif(SensitiveValue::Npwp, 'harus 15 atau 16 angka', [str_repeat('0', 14), str_repeat('0', 17)]);
+    expectDitolakNilaiSensitif(SensitiveValue::Nik, 'harus tepat 16 angka', [str_repeat('0', 15)]);
+    expect(SensitiveValue::BankAccount->normalize('9990000000999000'))->toBe('9990000000999000')
+        ->and(SensitiveValue::BpjsHealth->normalize(str_repeat('0', 13)))->toBe(str_repeat('0', 13));
+});
 
 it('menolak rekening yang berisi dua nomor atau lebih, apa pun pemisahnya', function (string $pemisah) {
     $gabung = fn (string ...$kelompok) => implode($pemisah, $kelompok);
@@ -266,6 +291,7 @@ it('menolak karakter lain, bukan membersihkannya diam-diam', function (Sensitive
         [SensitiveValue::BpjsEmployment, '09912345678'],
         [SensitiveValue::Passport, 'UJI991234'],
         [SensitiveValue::ResidencePermit, '99UJI2345678'],
+        [SensitiveValue::Npwp, '999999999123456'],
     ];
 
     foreach ($contoh as [$jenis, $baku]) {
@@ -278,7 +304,7 @@ it('menolak karakter lain, bukan membersihkannya diam-diam', function (Sensitive
             yield "{$jenis->name} ditambah {$asing}" => [$jenis, $baku.$asing];
         }
 
-        foreach (in_array($jenis, [SensitiveValue::Nik, SensitiveValue::BankAccount, SensitiveValue::BpjsHealth], true) ? ['O', 'o', 'A', 'z'] : [] as $huruf) {
+        foreach (in_array($jenis, [SensitiveValue::Nik, SensitiveValue::BankAccount, SensitiveValue::BpjsHealth, SensitiveValue::Npwp], true) ? ['O', 'o', 'A', 'z'] : [] as $huruf) {
             yield "{$jenis->name} huruf {$huruf}" => [$jenis, substr_replace($baku, $huruf, 5, 1)];
         }
     }
@@ -331,4 +357,5 @@ it('tidak mengubah nama jenis yang dipakai blind index', function (string $nama,
     ['bpjs_employment', SensitiveValue::BpjsEmployment],
     ['passport', SensitiveValue::Passport],
     ['residence_permit', SensitiveValue::ResidencePermit],
+    ['npwp', SensitiveValue::Npwp],
 ]);

@@ -81,11 +81,11 @@ final readonly class EncryptedColumn implements CastsAttributes, ComparesCastabl
         self::requireTrait($model, $key);
 
         $normalized = $this->type->normalize($value);
-        $cipher = new PiiCipher;
 
         return [
-            $key => $normalized === null ? null : $cipher->encrypt($normalized),
-            self::indexColumn($key) => $normalized === null ? null : $cipher->blindIndex($this->type->value, $normalized),
+            $key => $normalized === null ? null : new PiiCipher()->encrypt($normalized),
+            // Dihitung seperti saat mencari, supaya keduanya tidak pernah berbeda.
+            self::indexColumn($key) => self::searchIndex($model, $key, $value),
         ];
     }
 

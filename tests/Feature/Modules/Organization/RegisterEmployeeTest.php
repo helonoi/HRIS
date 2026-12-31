@@ -88,6 +88,8 @@ it('tidak meninggalkan apa pun bila salah satu langkahnya gagal', function (Clos
     'nama kosong' => [fn () => ['name' => ' '], NameRejected::class, 'Nama tidak boleh kosong.'],
     'NIK kurang satu angka' => [fn () => ['numbers' => ['nationality' => 'ID', 'nik' => substr(NIK_UJI_PENDAFTARAN, 1)]], EmployeeRejected::class, 'NIK ditolak: harus tepat 16 angka.'],
     'NIK berupa bilangan' => [fn () => ['numbers' => ['nationality' => 'ID', 'nik' => (int) NIK_UJI_PENDAFTARAN]], EmployeeRejected::class, 'NIK ditolak: harus berupa teks.'],
+    'NIK sementara' => [fn () => ['numbers' => ['nationality' => 'ID', 'nik' => '9990.0000 0099-9000']], EmployeeRejected::class, 'NIK ditolak: ini bukan NIK karyawan, isi NIK yang sebenarnya.'],
+    'NIK nol' => [fn () => ['numbers' => ['nationality' => 'ID', 'nik' => str_repeat('0', 16)]], EmployeeRejected::class, 'NIK ditolak: ini bukan NIK karyawan, isi NIK yang sebenarnya.'],
     'WNI tanpa NIK' => [fn () => ['numbers' => ['nationality' => 'ID']], EmployeeRejected::class, 'NIK wajib diisi untuk WNI.'],
     'cabang nonaktif' => [function () {
         $this->unit['branch']->forceFill(['is_active' => false])->save();
