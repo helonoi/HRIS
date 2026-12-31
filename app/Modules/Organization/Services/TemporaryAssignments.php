@@ -105,12 +105,21 @@ final class TemporaryAssignments
             throw new AssignmentRejected('Ini akhir sebuah penugasan sementara. Ubah tanggal selesainya, atau batalkan penugasannya.');
         }
 
-        $next = EmployeeAssignment::query()->where('employee_id', $voided->employee_id)->whereNull('voided_at')
-            ->where('effective_from', '>', $voided->effective_from->format('Y-m-d'))->orderBy('effective_from')->first();
+        $rows = EmployeeAssignment::query()->where('employee_id', $voided->employee_id)->whereNull('voided_at')->orderBy('effective_from')->get();
+        $previous = $rows->last(fn (EmployeeAssignment $row): bool => $row->effective_from < $voided->effective_from);
+        $next = $rows->first(fn (EmployeeAssignment $row): bool => $row->effective_from > $voided->effective_from);
         self::requireNone(null, $next);
 
         if ($voided->isTemporary() && $next !== null && self::isReturn($next)) {
             $next->forceFill(['voided_at' => now()])->save();
+        }
+
+        // Karyawannya batal keluar, jadi penugasannya berjalan lagi sampai tanggal selesai semula. Pencatatnya tetap yang
+        // menentukan tanggal itu. AssignmentEnder menulis kedua waktunya sama.
+        if ($voided->status === AssignmentStatus::Exited && $previous?->isTemporary() === true) {
+            $return = EmployeeAssignment::query()->where(['employee_id' => $voided->employee_id, 'reason_id' => self::returnReasonId(), 'voided_at' => $voided->created_at])
+                ->orderByDesc('id')->firstOrFail();
+            self::saveReturn($return, $return->effective_from, $return->recorder_id);
         }
     }
 
