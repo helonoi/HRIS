@@ -204,6 +204,34 @@ Akun karyawan yang keluar tertutup sendiri sehari sesudah hari terakhir kerjanya
 Penutupan itu terpisah dari kedua cara di atas: membatalkan tanggal keluarnya tidak membuka akun yang ditutup lewat
 panel atau perintah, dan keduanya tidak membuka akun orang yang sudah keluar.
 
+### Mereset login dua langkah
+
+Pakai ini bila seseorang kehilangan HP dan kode pemulihannya. Yang masih punya dua kode pemulihan tidak butuh
+reset: satu untuk login, dan satu lagi untuk mematikan login dua langkah lama di halaman profil. Sesudah itu
+halaman pemasangan terbuka untuk HP barunya.
+
+**Pastikan dulu bahwa pemintanya memang pemilik akun**, dengan bertemu langsung atau menelepon nomor yang sudah
+dikenal. Perintah ini tidak bisa memeriksanya, dan orang yang mendapat password sementaranya menguasai akun itu.
+
+Jalankan di terminal server:
+
+```bash
+php artisan core:reset-dua-langkah nama@contoh.test
+```
+
+Perintah menanyakan email akun Anda sendiri, alasan dari daftar, dan konfirmasi. Setelah itu login dua langkah
+pengguna itu dicabut, password lamanya tidak berlaku, dan semua sesinya berakhir. Password sementara tampil sekali.
+
+1. Sampaikan password sementara langsung ke pemiliknya. Jangan lewat grup chat, dan jangan disimpan di file.
+2. Minta ia segera login dan memasang login dua langkah, seperti langkah di atas. Sebelum itu, siapa pun yang tahu
+   password sementaranya bisa memasangnya lebih dulu.
+3. Minta ia mengganti passwordnya di halaman profil.
+
+Bila password sementaranya hilang, jalankan perintahnya sekali lagi. Akun yang ditutup tetap tertutup.
+
+Reset tercatat di `audits` sebagai `login_dua_langkah_direset`, dengan alasan dan ID pelaku. Pelaku itu menurut
+email yang diketik di terminal, jadi bukan bukti siapa yang sebenarnya menjalankannya.
+
 ## Alamat reverse proxy di server
 
 `access_logs` dan `audits` mencatat IP pengguna, dan catatannya tidak bisa diperbaiki. Bila server

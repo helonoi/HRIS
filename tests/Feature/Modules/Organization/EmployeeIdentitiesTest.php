@@ -1,9 +1,11 @@
 <?php
 
+use App\Modules\Core\Encryption\PiiDecryptionFailed;
 use App\Modules\Organization\Contracts\EmployeeIdentities;
 use App\Modules\Organization\Contracts\IdentityPresence;
 use App\Modules\Organization\Models\Employee;
 use Illuminate\Support\Facades\DB;
+use Tests\Feature\Modules\Core\AlatUjiKunciKolom;
 
 it('menjawab NIK dan NPWP terisi atau tidak, untuk keempat kemungkinannya', function () {
     $karyawan = [
@@ -29,6 +31,14 @@ it('mengikuti nomor yang dikosongkan atau diisi belakangan', function () {
 
     $orang->forceFill(['nik' => '9971064506900052', 'npwp_number' => null])->save();
     expect($jawaban())->toBe([$orang->id => ['hasNik' => true, 'hasNpwp' => false]]);
+});
+
+it('tetap menjawab bila nomornya tidak bisa dibuka', function () {
+    $orang = Employee::factory()->withNpwp()->create();
+    config(['pii.key' => AlatUjiKunciKolom::kunci()]);
+
+    expect(fn () => $orang->fresh()->nik)->toThrow(PiiDecryptionFailed::class)
+        ->and(app(EmployeeIdentities::class)->presenceOf([$orang->id]))->toEqual([$orang->id => new IdentityPresence(hasNik: true, hasNpwp: true)]);
 });
 
 it('memakai satu query, dan hanya mengambil id serta jawabannya dari database', function () {

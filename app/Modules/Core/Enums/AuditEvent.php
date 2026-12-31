@@ -21,6 +21,12 @@ enum AuditEvent: string
 
     case AppAuthenticationRemoved = 'login_dua_langkah_dicabut';
 
+    /**
+     * Dicabut lewat core:reset-dua-langkah karena pemiliknya kehilangan HP. Alasan dan ID pelaku menurut pengakuannya
+     * ikut tercatat. Pencabutan dan pergantian passwordnya tetap tercatat sendiri-sendiri.
+     */
+    case AppAuthenticationReset = 'login_dua_langkah_direset';
+
     /** Kode dibuat, saat login dua langkah dipasang maupun saat dibuat ulang. */
     case RecoveryCodesCreated = 'kode_pemulihan_dibuat';
 

@@ -11,6 +11,8 @@ use InvalidArgumentException;
 /**
  * Menjawab apakah NIK dan NPWP karyawan terisi, untuk modul yang tidak boleh membaca nomornya. Terisi tidak berarti valid:
  * tidak ada yang diperiksa ke Dukcapil atau DJP. Layanan ini tidak memeriksa hak akses dan tidak mencatat akses.
+ *
+ * Jawabannya keadaan saat ini, bukan pada tanggal tertentu, karena NIK dan NPWP tidak menyimpan riwayat.
  */
 #[Bind(DatabaseEmployeeIdentities::class)]
 interface EmployeeIdentities

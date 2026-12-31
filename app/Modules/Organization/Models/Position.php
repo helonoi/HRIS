@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /** Jabatan, satu daftar untuk semua badan hukum. Hanya ditulis lewat CreatePosition, SavePosition, SwitchMasterData, dan DeleteMasterData. Internal modul Organization. */
@@ -25,6 +26,12 @@ final class Position extends Model implements Auditable
 
     /** @var list<string> */
     protected array $auditInclude = ['name', 'is_active'];
+
+    /** @return BelongsToMany<LegalEntity, $this> Yang memakainya sekarang. Hanya untuk dibaca; mengubahnya lewat ChangeLegalEntityMarks, karena attach() tidak tercatat di audit. */
+    public function legalEntities(): BelongsToMany
+    {
+        return $this->belongsToMany(LegalEntity::class, 'legal_entity_positions')->wherePivot('is_active', true)->orderBy('name');
+    }
 
     /** @return array<string, string> */
     protected function casts(): array
