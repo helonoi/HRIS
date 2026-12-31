@@ -6,9 +6,10 @@ sesi. Penjelasan untuk manusia ada di `README.md`.
 
 ## Keadaan repo sekarang
 
-Kerangka aplikasi Laravel 13 ada di akar repo. Modul Core berisi layanan bersama di bawah. Belum ada
-panel Filament, login, dan peran. Semuanya dikerjakan lewat issue tersendiri. Bagian ini bisa
-tertinggal, jadi cek isi `app/Modules/` sebelum membuat sesuatu yang baru.
+Kerangka aplikasi Laravel 13 ada di akar repo. Panel admin Filament di `/admin`, login dua langkah,
+dan peran sudah ada. Modul Core berisi layanan bersama di bawah. Modul yang belum ada di `app/Modules/`
+dikerjakan lewat issue tersendiri. Bagian ini bisa tertinggal, jadi cek isi folder itu sebelum membuat
+sesuatu yang baru.
 
 Layanan Core yang dipakai semua modul. Jangan membuat versi sendiri:
 
@@ -16,6 +17,10 @@ Layanan Core yang dipakai semua modul. Jangan membuat versi sendiri:
 - **Angka regulasi:** `Contracts\RegulationParameter`, diterima lewat constructor. `valueFor()`
   mengembalikan angka tanpa satuan (4 untuk 4%), jadi untuk menghitung uang pakai `entryFor()` dan
   periksa satuannya. Tanggalnya harus berjam 00:00:00. Datanya diimpor dengan `regulasi:impor`.
+- **Tarif berlapis (TER dan Pasal 17):** `Contracts\RegulationBrackets`. `bracketFor()` mencari satu
+  lapis yang memuat nominal, `calculateByBracket()` menghitung per lapis. Bulatkan nominalnya sebelum
+  memanggil; hasil hitungannya belum dibulatkan. `$boundUnit` diisi satuan tabelnya, bukan periode
+  nominalnya. Cara membaca batas lapisnya belum disahkan akuntan (#241).
 - **Catatan akses data pribadi:** `Contracts\AccessLogger`. Catat dulu, baru kirim datanya.
 - **Riwayat perubahan data:** trait `Contracts\AuditsSafely`, dengan `$auditInclude` di model.
   Kolom di luar daftar itu hanya tercatat `[BERUBAH]`. `saveQuietly()` dan perubahan lewat query
