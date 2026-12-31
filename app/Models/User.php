@@ -36,12 +36,12 @@ class User extends Authenticatable implements Auditable, FilamentUser, HasAppAut
     use InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery;
 
     /**
-     * Tanpa nama dan email, supaya tidak ada yang perlu dihapus dari riwayat atas permintaan pemiliknya. `peran`
-     * bukan kolom, melainkan nama peran yang dicatat ChangeUserRoles.
+     * Tanpa nama dan email, supaya tidak ada yang perlu dihapus dari riwayat atas permintaan pemiliknya. Isinya
+     * bukan kolom: `peran` dicatat ChangeUserRoles, dan `berlaku_mulai` dicatat DatabaseUserAccounts.
      *
      * @var list<string>
      */
-    protected array $auditInclude = ['peran'];
+    protected array $auditInclude = ['peran', 'berlaku_mulai'];
 
     /** @var list<string> Dicatat auditEventsFor() sebagai kejadian, kecuali `remember_token` yang berganti di setiap logout. */
     protected array $auditExclude = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes', 'closed_at'];

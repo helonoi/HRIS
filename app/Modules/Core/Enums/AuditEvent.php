@@ -39,4 +39,13 @@ enum AuditEvent: string
     case AccountClosed = 'akun_ditutup';
 
     case AccountOpened = 'akun_dibuka';
+
+    /**
+     * Pemiliknya keluar atau batal bergabung, jadi akunnya tertutup mulai tanggal di `berlaku_mulai`, yang bisa belum
+     * tiba. Terpisah dari AccountClosed, yang hanya dibuka lagi lewat perintah.
+     */
+    case EmployeeAccessClosed = 'akses_karyawan_ditutup';
+
+    /** Keluarnya dibatalkan, atau ia masuk lagi. Akun yang juga ditutup lewat perintah tetap tertutup. */
+    case EmployeeAccessOpened = 'akses_karyawan_dibuka';
 }

@@ -9,10 +9,10 @@ use App\Modules\Organization\Events\AssignmentChanged;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Exceptions\MasterDataRejected;
 use App\Modules\Organization\Models\EmployeeAssignment;
+use App\Modules\Organization\Services\AccountAccess;
 use App\Modules\Organization\Services\AssignmentVoider;
 use App\Modules\Organization\Services\ManagerChain;
 use App\Modules\Organization\Services\TemporaryAssignments;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Membatalkan penempatan yang seharusnya tidak ada, tanpa pengganti. Penempatan sebelumnya berlaku lagi sampai perubahan
@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class VoidEmployeeAssignment
 {
-    public function __construct(private AssignmentVoider $voider) {}
+    public function __construct(private AssignmentVoider $voider, private AccountAccess $access) {}
 
     /**
      * @throws AssignmentRejected Barisnya sudah dibatalkan, penempatan pertama, atau sisanya menjadi tidak sah.
@@ -28,7 +28,7 @@ final readonly class VoidEmployeeAssignment
      */
     public function handle(EmployeeAssignment $wrong): void
     {
-        DB::transaction(function () use ($wrong): void {
+        $this->access->track($wrong->employee_id, function () use ($wrong): void {
             $voided = $this->voider->void($wrong);
 
             // Batal bergabung bisa menjadi baris pertama, tetapi bukan penempatan. Sesudahnya, penempatan pertamanya dicatat ulang.
