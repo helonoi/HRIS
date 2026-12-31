@@ -13,6 +13,7 @@ use App\Modules\Organization\Actions\VoidEmployeeAssignment;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Contracts\BranchTimeZone;
 use App\Modules\Organization\Enums\ManagerOption;
+use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Models\Branch;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Models\EmployeeAssignment;
@@ -40,6 +41,9 @@ beforeEach(function () {
         && Auth::getProvider()->retrieveByCredentials(['email' => ($akun ?? $this->akun)->email]) !== null;
     /** @return list<string> */
     $this->catatan = fn (): array => DB::table('audits')->where(['auditable_type' => User::class, 'auditable_id' => $this->akun->id])->orderBy('id')->pluck('event')->all();
+    /** @return list<array{string, string|null, int|null}> Kejadian di akunnya, tanggal berlakunya, dan pelakunya. */
+    $this->catatanLengkap = fn (): array => DB::table('audits')->where(['auditable_type' => User::class, 'auditable_id' => $this->akun->id])->orderBy('id')->get()
+        ->map(fn (object $audit): array => [$audit->event, json_decode($audit->new_values, true)['berlaku_mulai'] ?? null, $audit->user_id])->all();
 });
 
 test('hari terakhir kerja masih terbuka dan besoknya tertutup, menurut zona waktu cabangnya', function (BranchTimeZone $zona, string $jam) {
@@ -139,4 +143,72 @@ test('akun tidak jadi dilepas bila penutupannya gagal dicatat', function () {
     expect(fn () => app(SaveEmployee::class)->handle('EMP 01', 'Siti Fiktif', null, $orang))->toThrow(AuditFailed::class)
         ->and($orang->fresh()->user_id)->toBe($akun->id)
         ->and($akun->fresh()->closed_at)->toBeNull();
+});
+
+test('keluar, batal keluar, dan batal bergabung tercatat di akunnya beserta pelaku dan tanggal berlakunya', function () {
+    Auth::login($this->hr);
+    ($this->bekerja)(['status' => AssignmentStatus::Onboarding]);
+    ($this->keluar)('2026-06-30');
+    ($this->batalkanTerakhir)();
+    app(CancelEmployeeJoining::class)->handle($this->orang, new DateTimeImmutable('2026-01-01'), $this->hr);
+
+    expect(($this->catatanLengkap)())->toBe([
+        ['akses_karyawan_ditutup', '2026-07-01', $this->hr->id],
+        ['akses_karyawan_dibuka', '2026-07-01', $this->hr->id],
+        ['akses_karyawan_ditutup', '2026-01-01', $this->hr->id],
+    ]);
+});
+
+test('masuk lagi mencabut peran lamanya dan tercatat, juga bila tanggalnya dikoreksi atau dibatalkan', function () {
+    Auth::login($this->hr);
+    ($this->bekerja)();
+    ($this->keluar)('2026-06-30');
+    ($this->pada)('2026-07-10 12:00:00+07:00');
+    ($this->masukLagi)('2026-08-01');
+    expect($this->akun->fresh()->getRoleNames()->all())->toBe([]);
+
+    AlatUjiPenempatan::koreksi(AlatUjiPenempatan::berlaku($this->orang)->get()->last(), tanggal: '2026-08-05');
+    // Koreksi yang tidak memindahkan tanggal tidak mengubah aksesnya, jadi tidak dicatat.
+    $cabangLain = Branch::factory()->for($this->unit['legalEntity'])->create();
+    AlatUjiPenempatan::koreksi(AlatUjiPenempatan::berlaku($this->orang)->get()->last(), ['branch' => $cabangLain]);
+    ($this->batalkanTerakhir)();
+
+    expect(($this->catatanLengkap)())->toBe([
+        ['akses_karyawan_ditutup', '2026-07-01', $this->hr->id],
+        ['peran_diganti', null, $this->hr->id],
+        ['akses_karyawan_dibuka', '2026-08-01', $this->hr->id],
+        ['akses_karyawan_dibuka', '2026-08-05', $this->hr->id],
+        ['akses_karyawan_ditutup', '2026-08-05', $this->hr->id],
+    ]);
+});
+
+test('masuk lagi ditolak selama peran akunnya masih dipakai bekerja', function () {
+    ($this->bekerja)();
+    ($this->keluar)('2026-06-30');
+    ($this->pada)('2026-06-30 23:59:59+07:00');
+    $semula = [AlatUjiPenempatan::riwayat($this->orang), ($this->catatanLengkap)()];
+
+    expect(fn () => ($this->masukLagi)('2026-08-01'))->toThrow(AssignmentRejected::class, 'Hari terakhir kerja karyawan ini belum lewat')
+        ->and([AlatUjiPenempatan::riwayat($this->orang), ($this->catatanLengkap)()])->toBe($semula)
+        ->and($this->akun->fresh()->getRoleNames()->all())->toBe(['Peran Fiktif']);
+
+    // Tanpa peran, tidak ada yang tercabut.
+    $this->akun->syncRoles([]);
+    ($this->masukLagi)('2026-08-01');
+    ($this->batalkanTerakhir)();
+
+    // Sesudah hari terakhirnya, tanggal masuk yang sudah lewat pun diterima.
+    $this->akun->assignRole('Peran Fiktif');
+    ($this->pada)('2026-08-10 12:00:00+07:00');
+    ($this->masukLagi)('2026-08-01');
+    expect(($this->terbuka)())->toBeTrue()->and($this->akun->fresh()->getRoleNames()->all())->toBe([]);
+});
+
+test('keluar tidak jadi tercatat bila pencatatan di akunnya gagal', function () {
+    // Id ini melanggar batas di tabel audits, sehingga penulisan catatannya gagal.
+    $orang = Employee::factory()->createQuietly(['user_id' => User::factory()->createQuietly(['id' => 9971030303030003])]);
+    ($this->bekerja)(orang: $orang);
+
+    expect(fn () => ($this->keluar)('2026-06-30', $orang))->toThrow(AuditFailed::class)
+        ->and(AlatUjiPenempatan::riwayat($orang))->toBe(['2026-01-01 active']);
 });

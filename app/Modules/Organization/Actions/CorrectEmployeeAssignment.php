@@ -18,10 +18,10 @@ use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Models\EmployeeAssignment;
 use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Models\Position;
+use App\Modules\Organization\Services\AccountAccess;
 use App\Modules\Organization\Services\AssignmentVoider;
 use App\Modules\Organization\Services\TemporaryAssignments;
 use DateTimeInterface;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -30,7 +30,7 @@ use InvalidArgumentException;
  */
 final readonly class CorrectEmployeeAssignment
 {
-    public function __construct(private AssignmentVoider $voider, private SaveEmployeeAssignment $save) {}
+    public function __construct(private AssignmentVoider $voider, private SaveEmployeeAssignment $save, private AccountAccess $access) {}
 
     /**
      * Parameter lainnya sama dengan SaveEmployeeAssignment.
@@ -54,7 +54,7 @@ final readonly class CorrectEmployeeAssignment
         ?DateTimeInterface $confirmedThrough,
         Employee|ManagerOption $manager = ManagerOption::Unchanged,
     ): AssignmentSnapshot {
-        return DB::transaction(function () use ($wrong, $effectiveFrom, $status, $legalEntity, $branch, $department, $position, $recorder, $confirmedThrough, $manager): AssignmentSnapshot {
+        return $this->access->track($wrong->employee_id, function () use ($wrong, $effectiveFrom, $status, $legalEntity, $branch, $department, $position, $recorder, $confirmedThrough, $manager): AssignmentSnapshot {
             $voided = $this->voider->void($wrong);
 
             if ($voided->reason_id === null) {

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Models\Employee;
+use App\Modules\Organization\Services\AccountAccess;
 use App\Modules\Organization\Services\AssignmentEnder;
 use App\Modules\Organization\Services\EffectiveDate;
 use Carbon\CarbonImmutable;
@@ -17,6 +18,8 @@ use InvalidArgumentException;
 /** Mencatat orang yang mundur selama onboarding, yang tidak terhitung sebagai karyawan keluar. Internal modul Organization. */
 final readonly class CancelEmployeeJoining
 {
+    public function __construct(private AccountAccess $access) {}
+
     /**
      * @param  DateTimeInterface  $effectiveFrom  Hari pertama yang tidak lagi terhitung bekerja. Bila onboarding pertamanya
      *                                            belum mulai pada hari itu, onboarding itu dibatalkan.
@@ -26,6 +29,6 @@ final readonly class CancelEmployeeJoining
      */
     public function handle(Employee $employee, DateTimeInterface $effectiveFrom, User $recorder): void
     {
-        AssignmentEnder::end($employee, AssignmentStatus::DidNotJoin, CarbonImmutable::parse(EffectiveDate::day($effectiveFrom)), $recorder);
+        $this->access->track($employee->id, fn () => AssignmentEnder::end($employee, AssignmentStatus::DidNotJoin, CarbonImmutable::parse(EffectiveDate::day($effectiveFrom)), $recorder));
     }
 }

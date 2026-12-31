@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Models\Employee;
+use App\Modules\Organization\Services\AccountAccess;
 use App\Modules\Organization\Services\AssignmentEnder;
 use App\Modules\Organization\Services\EffectiveDate;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,8 @@ use InvalidArgumentException;
  */
 final readonly class ExitEmployee
 {
+    public function __construct(private AccountAccess $access) {}
+
     /**
      * @param  DateTimeInterface  $lastWorkingDay  Hari terakhir yang masih terhitung bekerja. Statusnya keluar mulai besoknya.
      *
@@ -28,6 +31,6 @@ final readonly class ExitEmployee
      */
     public function handle(Employee $employee, DateTimeInterface $lastWorkingDay, User $recorder): void
     {
-        AssignmentEnder::end($employee, AssignmentStatus::Exited, CarbonImmutable::parse(EffectiveDate::day($lastWorkingDay))->addDay(), $recorder);
+        $this->access->track($employee->id, fn () => AssignmentEnder::end($employee, AssignmentStatus::Exited, CarbonImmutable::parse(EffectiveDate::day($lastWorkingDay))->addDay(), $recorder));
     }
 }
