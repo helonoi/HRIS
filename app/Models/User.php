@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use OwenIt\Auditing\Contracts\Auditable;
+use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -26,13 +27,18 @@ class User extends Authenticatable implements Auditable, FilamentUser, HasAppAut
     use AuditsCredentials;
 
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasRoles, Notifiable;
 
     // Kedua trait mengenkripsi kolomnya dengan APP_KEY, bukan PII_KEY, dan menambahkannya ke $hidden.
     use InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery;
 
-    /** @var list<string> Kosong, supaya tidak ada nama atau email di riwayat yang perlu dihapus atas permintaan pemiliknya. */
-    protected array $auditInclude = [];
+    /**
+     * Tanpa nama dan email, supaya tidak ada yang perlu dihapus dari riwayat atas permintaan pemiliknya. `peran`
+     * bukan kolom, melainkan nama peran yang dicatat ChangeUserRoles.
+     *
+     * @var list<string>
+     */
+    protected array $auditInclude = ['peran'];
 
     /** @var list<string> Dicatat AuditsCredentials sebagai kejadian, kecuali `remember_token` yang berganti di setiap logout. */
     protected array $auditExclude = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'];
