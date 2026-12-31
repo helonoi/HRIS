@@ -7,11 +7,13 @@ namespace App\Modules\Organization\Services;
 use App\Modules\Organization\Contracts\AssignmentSnapshot;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Contracts\EmployeeAssignments;
+use App\Modules\Organization\Contracts\EmploymentPeriod;
 use App\Modules\Organization\Contracts\PositionGradeEntry;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use stdClass;
@@ -84,6 +86,41 @@ final readonly class DatabaseEmployeeAssignments implements EmployeeAssignments
             [...$manager->getBindings(), ...$reports->getBindings(), $managerId]);
 
         return array_column($rows, 'employee_id');
+    }
+
+    public function employmentPeriods(int $employeeId): array
+    {
+        // Mulai dari karyawannya, supaya yang belum punya penempatan berbeda dari yang tidak ada.
+        $rows = DB::table('employees')
+            ->leftJoin('employee_assignments as own', fn (JoinClause $join) => $join->on('own.employee_id', 'employees.id')->whereNull('own.voided_at'))
+            ->where('employees.id', $employeeId)->orderBy('own.effective_from')->get(['own.status', 'own.effective_from']);
+
+        if ($rows->isEmpty()) {
+            throw new InvalidArgumentException("Karyawan tidak ada: {$employeeId}");
+        }
+
+        $periods = [];
+        $joinedOn = $activeFrom = null;
+
+        foreach ($rows->whereNotNull('status') as $row) {
+            $status = AssignmentStatus::from($row->status);
+            $day = new DateTimeImmutable($row->effective_from, new DateTimeZone('UTC'));
+
+            if ($status->isWorking()) {
+                $joinedOn ??= $day;
+                $activeFrom ??= $status === AssignmentStatus::Active ? $day : null;
+
+                continue;
+            }
+
+            if ($joinedOn !== null && $status === AssignmentStatus::Exited) {
+                $periods[] = new EmploymentPeriod($joinedOn, $activeFrom, $day->modify('-1 day'));
+            }
+
+            $joinedOn = $activeFrom = null;
+        }
+
+        return $joinedOn === null ? $periods : [...$periods, new EmploymentPeriod($joinedOn, $activeFrom, null)];
     }
 
     /** Satu baris `employees` bila orang itu bekerja pada hari itu, atau kosong. */
