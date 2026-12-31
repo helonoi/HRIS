@@ -8,8 +8,10 @@ use App\Modules\Organization\Actions\DeleteMasterData;
 use App\Modules\Organization\Actions\SwitchMasterData;
 use App\Modules\Organization\Exceptions\MasterDataRejected;
 use App\Modules\Organization\Models\Branch;
+use App\Modules\Organization\Models\Department;
 use App\Modules\Organization\Models\JobGrade;
 use App\Modules\Organization\Models\LegalEntity;
+use App\Modules\Organization\Models\Position;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -39,7 +41,7 @@ final class MasterDataTable
             self::switchAction('activate', true)->label('Aktifkan')->icon(Heroicon::OutlinedCheckCircle)->color('gray')
                 ->modalDescription('Bisa dipilih lagi untuk data baru.')
                 ->successNotificationTitle('Diaktifkan'),
-            DeleteAction::make()->action(fn (DeleteAction $action, LegalEntity|Branch|JobGrade $record) => self::attempt(
+            DeleteAction::make()->action(fn (DeleteAction $action, LegalEntity|Branch|Department|Position|JobGrade $record) => self::attempt(
                 $action, fn () => app(DeleteMasterData::class)->handle($record),
             )),
         ];
@@ -49,10 +51,10 @@ final class MasterDataTable
     {
         return Action::make($name)
             ->authorize('update')
-            ->visible(fn (LegalEntity|Branch|JobGrade $record): bool => $record->is_active !== $active)
+            ->visible(fn (LegalEntity|Branch|Department|Position|JobGrade $record): bool => $record->is_active !== $active)
             ->requiresConfirmation()
             ->modalHeading(fn (Action $action): string => "{$action->getLabel()} {$action->getRecordTitle()}")
-            ->action(fn (Action $action, LegalEntity|Branch|JobGrade $record) => self::attempt(
+            ->action(fn (Action $action, LegalEntity|Branch|Department|Position|JobGrade $record) => self::attempt(
                 $action, fn () => app(SwitchMasterData::class)->handle($record, $active),
             ));
     }
