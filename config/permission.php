@@ -1,12 +1,13 @@
 <?php
 
+use App\Models\Role;
 use Spatie\Permission\DefaultTeamResolver;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 /*
- * Peran dan izin (spatie/laravel-permission). Isinya sama dengan bawaan paket. Nama tabel dan kolomnya juga
- * ditulis di migrasi `create_permission_tables`, jadi jangan diubah di sini saja.
+ * Peran dan izin (spatie/laravel-permission). Isinya sama dengan bawaan paket, kecuali model peran, yang ditambah
+ * catatan audit. Nama tabel dan kolomnya juga ditulis di migrasi `create_permission_tables`, jadi jangan diubah di
+ * sini saja.
  */
 return [
 

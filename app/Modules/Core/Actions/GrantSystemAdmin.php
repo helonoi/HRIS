@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Actions;
 
+use App\Models\Role;
 use App\Models\User;
 use App\Modules\Core\Enums\SystemRole;
+use App\Modules\Core\Services\RolePermissionWriter;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /** Menunjuk system admin, dan mengembalikan izin peran itu ke daftar di SystemRole. Internal modul Core. */
 final readonly class GrantSystemAdmin
 {
-    public function __construct(private ChangeUserRoles $changeUserRoles, private PermissionRegistrar $registrar) {}
+    public function __construct(private ChangeUserRoles $changeUserRoles, private RolePermissionWriter $writer) {}
 
     /** @throws ModelNotFoundException Email tidak terdaftar. Belum ada yang diubah. */
     public function handle(string $email): void
@@ -24,17 +24,19 @@ final readonly class GrantSystemAdmin
         $user = User::query()->where('email', User::normalizeEmail($email))->firstOrFail();
 
         DB::transaction(function () use ($user): void {
-            // Paket membuang cache izin di dalam transaksi. Permintaan lain masih bisa membaca izin lama sesudahnya,
-            // lalu menyimpannya lagi selama 24 jam.
-            DB::afterCommit(fn () => $this->registrar->forgetCachedPermissions());
-
-            // Tidak lewat findOrCreate() dan syncPermissions(), yang mengisi cache dengan data yang belum di-commit.
             $guard = Guard::getDefaultName(User::class);
-            $role = Role::query()->firstOrCreate(['name' => SystemRole::SystemAdmin->value, 'guard_name' => $guard]);
-            $role->permissions()->sync(array_map(
-                fn (string $name): int|string => Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => $guard])->id,
-                SystemRole::SystemAdmin->permissions(),
-            ));
+            $permissions = SystemRole::SystemAdmin->permissions();
+
+            // Tidak lewat findOrCreate(), yang mengisi cache dengan data yang belum di-commit.
+            foreach ($permissions as $name) {
+                Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => $guard]);
+            }
+
+            $role = $this->writer->write(
+                Role::query()->firstOrCreate(['name' => SystemRole::SystemAdmin->value, 'guard_name' => $guard]),
+                grant: $permissions,
+                revoke: array_values(Permission::query()->where('guard_name', $guard)->whereNotIn('name', $permissions)->pluck('name')->all()),
+            );
 
             $this->changeUserRoles->handle($user, grant: [$role]);
         });
