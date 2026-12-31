@@ -206,7 +206,7 @@ it('mencatat pencatat dan waktunya, serta nilainya di riwayat perubahan', functi
             'employee_id' => $this->orang->id, 'effective_from' => '2026-11-01', 'status' => 'active',
             'legal_entity_id' => $this->lain['legalEntity']->id, 'branch_id' => $this->lain['branch']->id,
             'department_id' => $this->lain['department']->id, 'position_id' => $this->lain['position']->id,
-            'manager_id' => null, 'reason_id' => $alasan->id, 'recorder_id' => $pencatat->id,
+            'manager_id' => null, 'reason_id' => $alasan->id, 'recorder_id' => $pencatat->id, 'corrects_id' => null,
         ]]]);
 });
 

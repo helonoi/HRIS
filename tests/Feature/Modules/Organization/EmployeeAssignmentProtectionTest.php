@@ -27,7 +27,7 @@ it('menolak setiap perubahan pada penempatan selain membatalkannya satu kali', f
     $lain = [
         'id' => 0, 'employee_id' => 0, 'effective_from' => '2027-01-02', 'status' => 'onboarding', 'legal_entity_id' => 0, 'branch_id' => 0,
         'department_id' => 0, 'position_id' => 0, 'manager_id' => null, 'reason_id' => 0, 'original_position_id' => null, 'recorder_id' => 0,
-        'created_at' => '2027-01-01 00:00:00+00',
+        'created_at' => '2027-01-01 00:00:00+00', 'corrects_id' => 0,
     ];
 
     // Semua kolom, supaya kolom baru yang lupa dijaga membuat tes ini gagal.
