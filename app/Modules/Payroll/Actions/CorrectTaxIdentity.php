@@ -29,7 +29,8 @@ final readonly class CorrectTaxIdentity
         return DB::transaction(function () use ($wrong, $status, $effectiveFrom, $checkedOn, $recorder): TaxIdentityRecord {
             // Karyawannya yang dikunci, bukan barisnya, supaya dua koreksi yang bertukar tanggal tidak saling menunggu.
             $employee = Employee::query()->lock('for no key update')->findOrFail($wrong->employee_id, ['id']);
-            $current = TaxIdentityRecord::query()->findOrFail($wrong->id);
+            // Pemiliknya ikut dicocokkan, supaya penggantinya tidak tercatat untuk orang lain bila $wrong keliru.
+            $current = TaxIdentityRecord::query()->where('employee_id', $employee->id)->findOrFail($wrong->id);
 
             if ($current->voided_at !== null) {
                 throw new TaxIdentityRejected('Catatan ini sudah dikoreksi orang lain. Muat ulang halaman, lalu periksa lagi.');

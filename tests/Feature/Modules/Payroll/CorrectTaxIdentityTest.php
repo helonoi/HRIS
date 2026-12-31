@@ -7,6 +7,7 @@ use App\Modules\Payroll\Enums\TaxIdentityStatus;
 use App\Modules\Payroll\Exceptions\TaxIdentityRejected;
 use App\Modules\Payroll\Models\TaxIdentityRecord;
 use App\Modules\Payroll\Services\TaxIdentityStatuses;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 
@@ -48,6 +49,14 @@ it('menolak mengoreksi catatan yang sudah dibatalkan, walau model yang diterima 
     expect(fn () => koreksiIdentitasPajak($basi, TaxIdentityStatus::RegisteredNik, '2027-02-01'))
         ->toThrow(TaxIdentityRejected::class, 'Catatan ini sudah dikoreksi orang lain.')
         ->and(TaxIdentityRecord::query()->count())->toBe(2);
+});
+
+it('tidak memindahkan catatan ke karyawan lain bila pemilik di model yang diterima keliru', function () {
+    $keliru = TaxIdentityRecord::factory()->create();
+    $keliru->forceFill(['employee_id' => Employee::factory()->create()->id]);
+
+    expect(fn () => koreksiIdentitasPajak($keliru, TaxIdentityStatus::NoValidIdentity, '2027-01-01'))->toThrow(ModelNotFoundException::class)
+        ->and(TaxIdentityRecord::query()->whereNull('voided_at')->pluck('employee_id')->all())->toBe([$keliru->getOriginal('employee_id')]);
 });
 
 it('membiarkan catatan lama tetap berlaku bila penggantinya ditolak', function (TaxIdentityStatus $status, string $berlaku, string $diperiksa, string $galat, string $pesan) {

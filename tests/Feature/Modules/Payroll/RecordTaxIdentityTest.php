@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Modules\Organization\Models\Employee;
+use App\Modules\Payroll\Actions\CorrectTaxIdentity;
 use App\Modules\Payroll\Actions\RecordTaxIdentity;
 use App\Modules\Payroll\Enums\TaxIdentityStatus;
 use App\Modules\Payroll\Exceptions\TaxIdentityRejected;
@@ -118,7 +119,9 @@ it('tidak menyebut galat lain sebagai tanggal ganda', function () {
         ->toThrow(QueryException::class, 'tax_identity_records_pkey');
 });
 
-it('tidak mengirim atau menampilkan NIK dan NPWP, maupun bentuk terenkripsinya', function () {
+it('tidak mengirim atau menampilkan NIK dan NPWP, maupun bentuk terenkripsinya, saat mencatat dan mengoreksi', function () {
+    // Garis miring dibiarkan, supaya nomor terenkripsi yang memuatnya tetap dikenali.
+    $json = fn (mixed $isi): string => json_encode($isi, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     $karyawan = Employee::factory()->withNpwp()->create();
     $kosong = Employee::factory()->create();
     $nomor = [
@@ -129,28 +132,35 @@ it('tidak mengirim atau menampilkan NIK dan NPWP, maupun bentuk terenkripsinya',
     expect(array_filter($nomor))->toHaveCount(9);
 
     $jejak = '';
-    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$jejak) {
-        $jejak .= $log->message.' '.($log->context['exception'] ?? '');
+    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$jejak, $json) {
+        $jejak .= $log->message.' '.($log->context['exception'] ?? '').$json(array_diff_key($log->context, ['exception' => true]));
     });
-    DB::connection()->beforeExecuting(function (string $sql, array $isian) use (&$jejak) {
-        $jejak .= $sql.json_encode($isian, JSON_THROW_ON_ERROR);
+    DB::connection()->beforeExecuting(function (string $sql, array $isian) use (&$jejak, $json) {
+        $jejak .= $sql.$json($isian);
     });
 
+    $koreksi = fn (TaxIdentityRecord $salah): TaxIdentityRecord => app(CorrectTaxIdentity::class)
+        ->handle($salah, TaxIdentityStatus::RegisteredNik, new DateTimeImmutable('2027-01-01'), new DateTimeImmutable('2027-03-10'), User::factory()->create());
     $catatan = catatIdentitasPajak($karyawan, TaxIdentityStatus::OwnNpwp);
+    $pengganti = $koreksi($catatan);
 
-    foreach ([[$kosong, TaxIdentityStatus::OwnNpwp], [$karyawan, TaxIdentityStatus::RegisteredNik]] as [$orang, $status]) {
+    foreach ([
+        fn () => catatIdentitasPajak($kosong, TaxIdentityStatus::OwnNpwp),
+        fn () => catatIdentitasPajak($karyawan, TaxIdentityStatus::RegisteredNik),
+        fn () => $koreksi($catatan),
+    ] as $ditolak) {
         try {
-            catatIdentitasPajak($orang, $status);
+            $ditolak();
         } catch (TaxIdentityRejected $galat) {
             report($galat);
         }
     }
 
     // Kalau galatnya tidak sampai ke log, tidak ada yang diperiksa.
-    expect(substr_count($jejak, 'TaxIdentityRejected'))->toBeGreaterThanOrEqual(2)->and($jejak)->toContain('insert into "tax_identity_records"', 'insert into "audits"')
+    expect(substr_count($jejak, 'TaxIdentityRejected'))->toBeGreaterThanOrEqual(3)->and($jejak)->toContain('insert into "tax_identity_records"', 'insert into "audits"')
         // Baris karyawannya tidak dimuat utuh, karena nomornya akan ikut terbaca.
         ->not->toContain('select * from "employees"');
 
-    $semua = $jejak.$catatan->toJson().json_encode(DB::table('audits')->get()).json_encode(DB::table('tax_identity_records')->get());
+    $semua = $jejak.$json([$catatan, $pengganti, DB::table('audits')->get(), DB::table('tax_identity_records')->get()]);
     expect(array_filter($nomor, fn (string $satu): bool => str_contains($semua, $satu)))->toBe([]);
 });

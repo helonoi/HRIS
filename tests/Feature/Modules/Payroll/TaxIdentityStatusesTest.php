@@ -95,6 +95,8 @@ it('mendaftar karyawan yang belum diperiksa pada tanggal yang diminta, juga yang
     $tidakCocok = riwayatIdentitasPajak(Employee::factory()->create(), ['2027-01-01' => TaxIdentityStatus::OwnNpwp]);
     $keluar = EmployeeAssignment::factory()->exited()->create(['effective_from' => '2026-06-01'])->employee_id;
     $dibatalkan = TaxIdentityRecord::factory()->voided()->create()->employee_id;
+    // Baris yang diubah pindah ke belakang di PostgreSQL, jadi urutannya harus diminta.
+    $tanpaCatatan->forceFill(['name' => 'Uji Urutan'])->save();
     $daftar = fn (string $hari): array => app(TaxIdentityStatuses::class)->uncheckedIdsOn(new DateTimeImmutable($hari));
 
     expect($daftar('2026-12-31'))->toBe([$tanpaCatatan->id, $mulaiFebruari->id, $sudah->id, $tidakCocok->id, $keluar, $dibatalkan])
@@ -126,5 +128,6 @@ it('menolak karyawan yang tidak ada dan tanggal yang membawa jam', function () {
 
     expect(fn () => $layanan->statusOn(0, new DateTimeImmutable('2027-01-01')))->toThrow(InvalidArgumentException::class, 'Karyawan tidak ada: 0')
         ->and(fn () => $layanan->statusesOn([], $siang))->toThrow(InvalidArgumentException::class, 'Tanggal tidak boleh membawa jam')
+        ->and(fn () => $layanan->statusesOn([], new DateTimeImmutable('2027-01-01 00:00:00.000001')))->toThrow(InvalidArgumentException::class, 'Tanggal tidak boleh membawa jam')
         ->and(fn () => $layanan->uncheckedIdsOn($siang))->toThrow(InvalidArgumentException::class, 'Tanggal tidak boleh membawa jam');
 });
