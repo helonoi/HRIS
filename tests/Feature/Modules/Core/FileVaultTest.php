@@ -122,6 +122,20 @@ it('meneruskan alasan penolakan ke modul lain, tanpa sisa', function () {
         ->and(sisaUjiVault())->toBe(TANPA_SISA_UJI_VAULT);
 });
 
+it('menyimpan CSV hanya bila pemanggil mengizinkannya, dengan isi yang sama persis saat dibuka', function () {
+    // BOM, CRLF, dan nol di depan tidak boleh berubah. NIK-nya berkode wilayah 99, yang tidak ada.
+    file_put_contents($this->sumber, $isi = "\xEF\xBB\xBFno;nomor_induk;nik\r\n1;00123;".NIK_UJI_VAULT."\r\n2;{$this->penanda};\r\n");
+
+    expect(gagalUjiVault(fn () => simpanUjiVault()))->toBeInstanceOf(FileRejected::class)
+        ->and(sisaUjiVault())->toBe(TANPA_SISA_UJI_VAULT);
+
+    $file = app(FileVault::class)->store($this->sumber, User::class, $this->pengunggah, allowed: [FileType::Csv]);
+    $sandi = fopen("{$this->folder}/disk/{$file->uuid}", 'rb');
+
+    expect(implode('', iterator_to_array(app(FileCipher::class)->open($sandi, $file->wrapped_key, $file->uuid))) === $isi)->toBeTrue()
+        ->and([$file->refresh()->type, $file->size])->toBe([FileType::Csv, strlen($isi)]);
+});
+
 it('tidak meninggalkan apa pun bila gagal', function (Closure $siapkan, string $jenis, string $pesan) {
     $siapkan->call($this);
     $galat = gagalUjiVault(fn () => simpanUjiVault());
