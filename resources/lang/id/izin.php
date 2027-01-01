@@ -4,6 +4,7 @@
 
 return [
     'ViewAny' => 'Melihat daftar',
+    'ViewAll' => 'Melihat semua orang, bukan hanya bawahannya',
     'View' => 'Melihat rincian',
     'Create' => 'Menambah',
     'Update' => 'Mengubah',
