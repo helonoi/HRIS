@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Policies;
 
+use App\Models\User;
+
 /**
- * Menolak semua aksi, karena izinnya baru diisi saat halamannya dibuat. Aksi yang tidak tercantum di sini juga
- * ditolak Gate. update() dan delete() harus tetap menolak setelah itu, karena tabelnya hanya bisa ditambah.
- * Internal modul Core.
+ * Masa simpan hanya bisa dilihat dan ditambah. Izinnya tidak termasuk izin system admin. Method tanpa parameter tidak
+ * dibuatkan izinnya oleh core:sinkron-izin, dan aksi yang tidak tercantum juga ditolak Gate. Internal modul Core.
  */
 final class RetentionPeriodPolicy
 {
-    public function viewAny(): bool
+    public function viewAny(User $user): bool
     {
-        return false;
+        return $user->can('ViewAny:RetentionPeriod');
     }
 
     public function view(): bool
@@ -21,9 +22,9 @@ final class RetentionPeriodPolicy
         return false;
     }
 
-    public function create(): bool
+    public function create(User $user): bool
     {
-        return false;
+        return $user->can('Create:RetentionPeriod');
     }
 
     public function update(): bool
@@ -32,6 +33,11 @@ final class RetentionPeriodPolicy
     }
 
     public function delete(): bool
+    {
+        return false;
+    }
+
+    public function deleteAny(): bool
     {
         return false;
     }

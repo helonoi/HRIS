@@ -8,6 +8,7 @@ use App\Modules\Core\Exceptions\RetentionPeriodMissing;
 use App\Modules\Core\Models\RetentionPeriod;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 
 /**
@@ -46,6 +47,23 @@ final readonly class RetentionPeriods
             // Pada tanggal yang sama, yang terakhir dicatat menggantikan yang salah ketik.
             ->orderByDesc('id')
             ->value('months');
+    }
+
+    /**
+     * Menandai yang sudah digantikan catatan lain di kolom `is_replaced`, dengan urutan yang sama seperti monthsOn().
+     * Yang belum berlaku hanya digantikan catatan lain pada tanggal yang sama.
+     *
+     * @param  Builder<RetentionPeriod>  $query
+     * @return Builder<RetentionPeriod>
+     */
+    public function markReplaced(Builder $query): Builder
+    {
+        return $query->select('retention_periods.*')->selectRaw('EXISTS (
+            SELECT FROM retention_periods AS newer
+            WHERE newer.data_type = retention_periods.data_type
+                AND (newer.effective_from, newer.id) > (retention_periods.effective_from, retention_periods.id)
+                AND newer.effective_from <= GREATEST(retention_periods.effective_from, ?::date)
+        ) AS is_replaced', [RetentionDates::today()->format('Y-m-d')]);
     }
 
     private function months(string $dataType): int
