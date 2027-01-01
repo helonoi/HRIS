@@ -30,13 +30,14 @@ interface FileVault
      * @param  class-string<Model>  $ownerType  Policy model ini yang menentukan siapa boleh membukanya.
      * @param  ?DateTimeInterface  $expiresAt  Mulai waktu ini berkas tidak bisa dibuka, lalu isinya dibuang seperti
      *                                         di delete(). Zona waktunya bebas, dan pecahan detiknya diabaikan.
+     * @param  non-empty-list<FileType>  $allowed  Jenis yang diterima. Yang lain ditolak, walau bisa dikenali.
      *
      * @throws InvalidArgumentException $ownerType bukan model, pengunggah belum tersimpan, atau waktu
      *                                  kedaluwarsanya sudah lewat.
      * @throws FileRejected Berkasnya tidak bisa diterima. Alasannya boleh ditampilkan ke pengguna.
      * @throws RuntimeException Berkasnya gagal disimpan karena sebab lain.
      */
-    public function store(string $path, string $ownerType, User $uploader, ?DateTimeInterface $expiresAt = null): File;
+    public function store(string $path, string $ownerType, User $uploader, ?DateTimeInterface $expiresAt = null, array $allowed = FileType::DOCUMENTS): File;
 
     /**
      * Memeriksa hak pembaca lewat policy pemilik berkas, memeriksa keutuhan seluruh isinya, mencatat

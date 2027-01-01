@@ -6,6 +6,7 @@ namespace App\Modules\Core\Files;
 
 use App\Models\User;
 use App\Modules\Core\Contracts\AccessLogger;
+use App\Modules\Core\Contracts\FileType;
 use App\Modules\Core\Contracts\FileVault;
 use App\Modules\Core\Contracts\OpenedFile;
 use App\Modules\Core\Enums\AccessAction;
@@ -43,7 +44,7 @@ final readonly class EncryptedFileVault implements FileVault
         private LoggerInterface $log,
     ) {}
 
-    public function store(#[SensitiveParameter] string $path, #[SensitiveParameter] string $ownerType, User $uploader, ?DateTimeInterface $expiresAt = null): File
+    public function store(#[SensitiveParameter] string $path, #[SensitiveParameter] string $ownerType, User $uploader, ?DateTimeInterface $expiresAt = null, array $allowed = FileType::DOCUMENTS): File
     {
         // Teksnya tidak diulang di pesan, karena bisa saja berisi NIK.
         if (! is_subclass_of($ownerType, Model::class)) {
@@ -66,7 +67,7 @@ final readonly class EncryptedFileVault implements FileVault
 
         $file = new File;
         $file->uuid = $file->newUniqueId();
-        [$sealed, $attributes] = $this->sealer->seal($path, $file->uuid);
+        [$sealed, $attributes] = $this->sealer->seal($path, $file->uuid, $allowed);
 
         $file->forceFill([
             ...$attributes,

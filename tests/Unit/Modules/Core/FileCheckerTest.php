@@ -52,6 +52,18 @@ function zipUjiJenis(string $nama): string
     return "PK\x03\x04".pack('vvvvvVVVvv', 20, 0, 0, 0, 0, crc32('isi'), 3, 3, strlen($nama), 0).$nama.'isi';
 }
 
+/** @param  non-empty-list<FileType>  $diizinkan */
+function alasanTolakSelainUjiJenis(string $path, array $diizinkan): string
+{
+    try {
+        new FileChecker()->check($path, $diizinkan);
+    } catch (FileRejected $galat) {
+        return $galat->getMessage();
+    }
+
+    return 'diterima';
+}
+
 /** @return string Alasan penolakan, atau `diterima`. */
 function alasanTolakJenisBerkas(string $path): string
 {
@@ -185,6 +197,57 @@ describe('isi yang ditolak', function () {
         expect(alasanTolakJenisBerkas(($this->tulis)(pngUjiJenis($lebar, $tinggi))))->toBe(JENIS_BERKAS_TOLAK_GAMBAR_RUSAK);
     })->with([[0, 1], [1, 0]]);
 });
+
+describe('CSV', function () {
+    // Kode wilayah 99 tidak ada, jadi NIK ini tidak bisa milik orang sungguhan.
+    $csv = "no;nama;nik\r\n1;Dwi Andréa;9971050505050005\r\n";
+
+    it('menerima CSV bila pemanggil mengizinkannya', function (string $isi, string $nama) {
+        expect(new FileChecker()->check(($this->tulis)($isi, $nama), [FileType::Csv]))->toBe(FileType::Csv);
+    })->with([
+        'titik koma' => [$csv],
+        'koma' => [str_replace(';', ',', $csv)],
+        'tab' => [str_replace(';', "\t", $csv)],
+        'titik koma dengan BOM' => ["\xEF\xBB\xBF{$csv}"],
+        'koma dengan BOM' => ["\xEF\xBB\xBF".str_replace(';', ',', $csv)],
+        // Huruf é terbelah di batas potongan awal yang dibaca finfo.
+        'huruf di batas potongan awal' => [str_pad("no;nama\n", 8191, 'a').'é;1'],
+    ])->with(['a.csv', 'a.pdf']);
+
+    it('menolak CSV bila pemanggil tidak menyebutnya', function () use ($csv) {
+        expect(alasanTolakJenisBerkas(($this->tulis)($csv, 'a.csv')))->toBe(JENIS_BERKAS_TOLAK_ISI);
+    });
+
+    it('menolak jenis lain yang diberi nama CSV', function (string $isi) {
+        expect(alasanTolakSelainUjiJenis(($this->tulis)($isi, 'a.csv'), [FileType::Csv]))->toBe('Berkas ditolak: isinya bukan CSV UTF-8.');
+    })->with([
+        'HTML' => ['<!DOCTYPE html><html><body><script>alert(1)</script></body></html>'],
+        'XLSX' => [zipUjiJenis('[Content_Types].xml').zipUjiJenis('xl/workbook.xml')],
+        'ZIP' => [zipUjiJenis('a.txt')],
+        'PDF' => [pdfUjiJenis()],
+        'PDF yang didahului baris baru' => ["\n".pdfUjiJenis()],
+        'PNG' => [pngUjiJenis()],
+        'skrip shell' => ["#!/bin/sh\necho halo\n"],
+        'Windows-1252' => [mb_convert_encoding($csv, 'Windows-1252', 'UTF-8')],
+        'UTF-16' => ["\xFF\xFE".mb_convert_encoding($csv, 'UTF-16LE', 'UTF-8')],
+        'karakter NUL' => ["{$csv}2;\0;1\n"],
+        // Keduanya jauh setelah potongan awal yang dibaca finfo.
+        'huruf rusak di akhir' => [str_pad($csv, 20_000, 'a')."\xE9"],
+        'karakter NUL di akhir' => [str_pad($csv, 20_000, 'a')."\0"],
+    ]);
+
+    it('memakai batas ukuran yang sama', function (int $ukuran, string $hasil) use ($csv) {
+        expect(alasanTolakSelainUjiJenis(($this->tulis)(str_pad($csv, $ukuran, 'a')), [FileType::Csv]))->toBe($hasil);
+    })->with([[10_485_760, 'diterima'], [10_485_761, JENIS_BERKAS_TOLAK_TERLALU_BESAR]]);
+});
+
+it('hanya menerima jenis yang disebut pemanggil, dan menyebutnya di pesan', function (array $diizinkan, string $pesan) {
+    expect(alasanTolakSelainUjiJenis(($this->tulis)(pdfUjiJenis()), $diizinkan))->toBe("Berkas ditolak: isinya bukan {$pesan}.");
+})->with([
+    'satu' => [[FileType::Png], 'PNG'],
+    'dua' => [[FileType::Jpeg, FileType::Png], 'JPEG atau PNG'],
+    'tiga' => [[FileType::Jpeg, FileType::Png, FileType::Csv], 'JPEG, PNG, atau CSV UTF-8'],
+]);
 
 describe('berkas yang tidak bisa dibaca', function () {
     it('menolak berkas hilang dan folder', function () {

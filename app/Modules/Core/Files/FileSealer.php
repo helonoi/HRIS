@@ -23,20 +23,21 @@ final readonly class FileSealer
     /**
      * Mengembalikan isi terenkripsi, siap dibaca dari awal, dan keterangannya. `size` ukuran isi aslinya.
      *
+     * @param  non-empty-list<FileType>  $allowed
      * @return array{resource, array{type: FileType, size: int, wrapped_key: string}}
      *
      * @throws FileRejected
      * @throws FileCipherFailed
      * @throws FileStoreFailed
      */
-    public function seal(#[SensitiveParameter] string $path, string $uuid): array
+    public function seal(#[SensitiveParameter] string $path, string $uuid, array $allowed = FileType::DOCUMENTS): array
     {
         $sealed = $this->temporaryFile();
         $copy = $this->temporaryFile();
 
         try {
             $size = $this->copy($path, $copy);
-            $type = $this->checker->check(stream_get_meta_data($copy)['uri']);
+            $type = $this->checker->check(stream_get_meta_data($copy)['uri'], $allowed);
             rewind($copy);
             $wrappedKey = $this->cipher->encrypt($copy, $sealed, $uuid);
         } finally {
