@@ -13,6 +13,7 @@ use App\Modules\Organization\Filament\Resources\MasterDataTable;
 use App\Modules\Organization\Filament\Resources\Positions\Pages\CreatePosition;
 use App\Modules\Organization\Filament\Resources\Positions\Pages\EditPosition;
 use App\Modules\Organization\Filament\Resources\Positions\Pages\ListPositions;
+use App\Modules\Organization\Filament\Resources\Positions\RelationManagers\GradesRelationManager;
 use App\Modules\Organization\Models\JobGrade;
 use App\Modules\Organization\Models\Position;
 use BackedEnum;
@@ -65,10 +66,17 @@ final class PositionResource extends Resource
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
+                TextColumn::make('grade')->label('Golongan sekarang')->placeholder('Belum berlaku')
+                    ->state(fn (Position $record, ListPositions $livewire): ?string => $livewire->currentGradeName($record)),
                 TextColumn::make('legalEntities.name')->label('Dipakai di')->badge()->color('gray')->placeholder('Belum dipakai'),
                 MasterDataTable::status(),
             ])
             ->recordActions(MasterDataTable::actions());
+    }
+
+    public static function getRelations(): array
+    {
+        return [GradesRelationManager::class];
     }
 
     public static function getPages(): array

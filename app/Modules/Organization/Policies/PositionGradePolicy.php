@@ -4,26 +4,27 @@ declare(strict_types=1);
 
 namespace App\Modules\Organization\Policies;
 
+use App\Models\User;
+
 /**
- * Menolak semua aksi, karena izinnya baru diisi saat halamannya dibuat. Aksi yang tidak
- * tercantum di sini juga ditolak Gate. update() dan delete() harus tetap menolak setelah itu, karena
- * riwayat golongan hanya dibatalkan. Internal modul Organization.
+ * Memakai izin jabatan, karena riwayat golongan tidak punya halaman sendiri: terlihat di halaman ubah jabatan.
+ * update() dan delete() tetap menolak, karena riwayatnya hanya dibatalkan. Internal modul Organization.
  */
 final class PositionGradePolicy
 {
-    public function viewAny(): bool
+    public function viewAny(User $user): bool
     {
-        return false;
+        return $user->can('ViewAny:Position');
     }
 
-    public function view(): bool
+    public function view(User $user): bool
     {
-        return false;
+        return $user->can('View:Position');
     }
 
-    public function create(): bool
+    public function create(User $user): bool
     {
-        return false;
+        return $user->can('Update:Position');
     }
 
     public function update(): bool
