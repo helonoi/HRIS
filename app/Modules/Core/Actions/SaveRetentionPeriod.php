@@ -10,6 +10,7 @@ use App\Modules\Core\Models\RetentionPeriod;
 use App\Modules\Core\Services\RetainedDataTypes;
 use App\Modules\Core\Services\RetentionDates;
 use App\Modules\Core\Services\RetentionPeriods;
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -25,6 +26,12 @@ final readonly class SaveRetentionPeriod
 
     public function __construct(private RetainedDataTypes $types, private RetentionPeriods $periods) {}
 
+    /** Tanggal berlaku paling cepat untuk masa simpan yang baru diisi atau dipendekkan. */
+    public static function earliestReduction(): CarbonImmutable
+    {
+        return RetentionDates::today()->addDays(self::DELAY_DAYS);
+    }
+
     /**
      * @param  DateTimeInterface  $effectiveFrom  Paling cepat hari ini di WIB.
      * @param  string  $policyReference  Judul atau nomor dokumen, tanpa nama orang, karena barisnya tidak bisa dihapus.
@@ -36,7 +43,7 @@ final readonly class SaveRetentionPeriod
     {
         $from = RetentionDates::day($effectiveFrom, 'Tanggal berlaku');
         $reference = Str::trim($policyReference);
-        $earliest = RetentionDates::today()->addDays(self::DELAY_DAYS);
+        $earliest = self::earliestReduction();
 
         return match (true) {
             $months < 1 => throw new RetentionPeriodRejected('Masa simpan harus lebih dari nol bulan.'),
