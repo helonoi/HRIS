@@ -7,12 +7,14 @@ namespace App\Modules\Organization\Filament\Resources\Employees;
 use App\Models\User;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Filament\Resources\Employees\Pages\ListEmployees;
+use App\Modules\Organization\Filament\Resources\Employees\Pages\ViewEmployee;
 use App\Modules\Organization\Models\Branch;
 use App\Modules\Organization\Models\Department;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Models\LegalEntity;
 use App\Modules\Organization\Services\EmployeeDirectory;
 use BackedEnum;
+use Filament\Actions\ViewAction;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -56,11 +58,7 @@ final class EmployeeResource extends Resource
                 TextColumn::make('legal_entity_name')->label('Badan hukum')->sortable()->placeholder('-'),
                 TextColumn::make('status')->label('Status')->badge()->placeholder('Belum berlaku')
                     ->formatStateUsing(fn (string $state): string => AssignmentStatus::from($state)->label())
-                    ->color(fn (string $state): string => match (AssignmentStatus::from($state)) {
-                        AssignmentStatus::Active => 'success',
-                        AssignmentStatus::Onboarding => 'info',
-                        AssignmentStatus::Exited, AssignmentStatus::DidNotJoin => 'gray',
-                    }),
+                    ->color(fn (string $state): string => self::statusColor(AssignmentStatus::from($state))),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->multiple()->options(array_combine(
@@ -77,6 +75,8 @@ final class EmployeeResource extends Resource
                 SelectFilter::make('department_id')->label('Departemen')
                     ->options(fn (): array => Department::query()->orderBy('name')->pluck('name', 'id')->all()),
             ])
+            // Tanpa karyawannya, karena setiap baris di sini pasti terlihat dan jenjangnya tidak perlu ditelusuri lagi per baris.
+            ->recordActions([ViewAction::make()->authorize('view', Employee::class)])
             ->emptyStateHeading('Tidak ada karyawan yang bisa ditampilkan')
             ->emptyStateDescription(fn (): ?string => self::seesEveryone() ? null
                 : 'Yang tampil hanya karyawan di bawah Anda. Bila seharusnya ada, minta HR memeriksa atasan mereka dan hubungan akun Anda ke data karyawan.');
@@ -84,11 +84,23 @@ final class EmployeeResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ListEmployees::route('/')];
+        return [
+            'index' => ListEmployees::route('/'),
+            'view' => ViewEmployee::route('/{record}'),
+        ];
     }
 
     public static function seesEveryone(): bool
     {
         return Auth::user()?->can('viewAll', Employee::class) ?? false;
+    }
+
+    public static function statusColor(?AssignmentStatus $status): string
+    {
+        return match ($status) {
+            AssignmentStatus::Active => 'success',
+            AssignmentStatus::Onboarding => 'info',
+            AssignmentStatus::Exited, AssignmentStatus::DidNotJoin, null => 'gray',
+        };
     }
 }

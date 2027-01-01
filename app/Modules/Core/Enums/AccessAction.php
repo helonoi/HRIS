@@ -12,4 +12,7 @@ enum AccessAction: string
     case Export = 'ekspor';
 
     case Download = 'unduh';
+
+    /** Membuka nilai yang tadinya disamarkan, misalnya NIK. */
+    case Reveal = 'tampilkan';
 }

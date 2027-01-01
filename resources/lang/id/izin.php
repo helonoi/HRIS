@@ -6,6 +6,7 @@ return [
     'ViewAny' => 'Melihat daftar',
     'ViewAll' => 'Melihat semua orang, bukan hanya bawahannya',
     'View' => 'Melihat rincian',
+    'Reveal' => 'Menampilkan data pribadi yang disamarkan',
     'Create' => 'Menambah',
     'Update' => 'Mengubah',
     'Delete' => 'Menghapus',
