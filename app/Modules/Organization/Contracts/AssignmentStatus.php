@@ -21,4 +21,14 @@ enum AssignmentStatus: string
     {
         return $this === self::Onboarding || $this === self::Active;
     }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Onboarding => 'Onboarding',
+            self::Active => 'Aktif',
+            self::Exited => 'Keluar',
+            self::DidNotJoin => 'Batal bergabung',
+        };
+    }
 }

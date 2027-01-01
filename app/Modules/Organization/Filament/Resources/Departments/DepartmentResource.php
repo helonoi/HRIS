@@ -11,11 +11,10 @@ use App\Modules\Organization\Exceptions\NameRejected;
 use App\Modules\Organization\Filament\Resources\Departments\Pages\CreateDepartment;
 use App\Modules\Organization\Filament\Resources\Departments\Pages\EditDepartment;
 use App\Modules\Organization\Filament\Resources\Departments\Pages\ListDepartments;
+use App\Modules\Organization\Filament\Resources\LegalEntityMarks;
 use App\Modules\Organization\Filament\Resources\MasterDataTable;
 use App\Modules\Organization\Models\Department;
-use App\Modules\Organization\Models\LegalEntity;
 use BackedEnum;
-use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -49,11 +48,7 @@ final class DepartmentResource extends Resource
     {
         return $schema->columns(1)->components([
             TextInput::make('name')->label('Nama')->required(),
-            CheckboxList::make('legal_entity_ids')->label('Dipakai di badan hukum')
-                ->helperText('Hanya bisa dipilih untuk karyawan di badan hukum yang dicentang. Karyawan yang sudah memakainya tidak berubah.')
-                // Yang nonaktif hanya ditawarkan bila memang sudah tercentang, supaya bisa dilepas.
-                ->options(fn (?Department $record): array => LegalEntity::query()->where('is_active', true)
-                    ->orWhereIn('id', $record?->legalEntities->modelKeys() ?? [])->orderBy('name')->pluck('name', 'id')->all()),
+            LegalEntityMarks::field(),
         ]);
     }
 

@@ -3,17 +3,23 @@
 // Aturan yang sama di semua halaman struktur organisasi. Semua pengguna, peran, dan datanya karangan.
 
 use App\Models\User;
+use App\Modules\Organization\Filament\Resources\AssignmentReasons\Pages\ListAssignmentReasons;
 use App\Modules\Organization\Filament\Resources\Departments\Pages\ListDepartments;
 use App\Modules\Organization\Filament\Resources\JobGrades\Pages\ListJobGrades;
+use App\Modules\Organization\Filament\Resources\Positions\Pages\ListPositions;
+use App\Modules\Organization\Models\AssignmentReason;
 use App\Modules\Organization\Models\Department;
 use App\Modules\Organization\Models\JobGrade;
+use App\Modules\Organization\Models\Position;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Feature\Modules\Organization\AlatUjiOrganisasi;
 use Tests\Feature\PeramburUji;
 
 dataset('halaman struktur', [
     'departemen' => [Department::class, 'departemen', ListDepartments::class],
+    'jabatan' => [Position::class, 'jabatan', ListPositions::class],
     'golongan' => [JobGrade::class, 'golongan', ListJobGrades::class],
+    'alasan perubahan' => [AssignmentReason::class, 'alasan-perubahan', ListAssignmentReasons::class],
 ]);
 
 beforeEach(function () {

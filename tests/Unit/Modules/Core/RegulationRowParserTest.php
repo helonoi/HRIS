@@ -55,7 +55,9 @@ describe('baris yang diterima', function () {
         'berlaku satu hari' => [['berlaku_sampai' => '2027-01-01']],
         'tanggal kabisat' => [['berlaku_sampai' => '2028-02-29']],
         'teks "0"' => [['kode' => '0', 'satuan' => '0', 'diverifikasi_oleh' => ['0']]],
-        'kode dengan huruf beraksen dan tanda baca' => [['kode' => "contoh.TARIF_2-b/\u{E9}e\u{301}"]],
+        'kode dengan huruf besar dan angka' => [['kode' => 'contoh.A.01']],
+        'kode dengan garis bawah' => [['kode' => 'contoh_a.b_c']],
+        'kode angka tanpa titik' => [['kode' => '10']],
         'teks memuat spasi dan karakter tak terlihat' => [['satuan' => ' per bulan', 'dasar_hukum' => "Peraturan\u{A0}Contoh\u{200B} 2"]],
         'semua kolom opsional null' => [array_fill_keys(
             ['parameter', 'kategori', 'batas_bawah', 'batas_atas', 'satuan_batas', 'sumber', 'berlaku_sampai'], null,
@@ -194,6 +196,29 @@ describe('baris yang ditolak', function () {
     it('mendahulukan masalah NUL di kode', function () {
         expect(periksaBaris(barisContoh(['kode' => "a\0 b"])))->toBe(["a\\000\\u{0020}b: kolom 'kode' berisi karakter NUL"]);
     });
+
+    it('menolak kode dengan karakter lain atau titik yang salah letak', function (string $kode) {
+        expect(periksaBaris(barisContoh(['kode' => $kode])))->toBe([
+            "{$kode}: kolom 'kode' hanya boleh berisi huruf A-Z dan a-z (bukan huruf beraksen atau "
+            .'aksara lain yang mirip), angka, dan garis bawah, dengan satu titik di antara bagiannya',
+        ]);
+    })->with([
+        'kode dengan huruf beraksen dan tanda baca' => "contoh.TARIF_2-b/\u{E9}e\u{301}",
+        'huruf beraksen, satu karakter' => "contoh.tarif\u{E9}",
+        'huruf beraksen, huruf dan tanda terpisah' => "contoh.tarife\u{301}",
+        // Tampak seperti "contoh.a".
+        'huruf Kiril yang mirip a' => "contoh.\u{430}",
+        'huruf Yunani yang mirip o' => "c\u{3BF}ntoh.a",
+        'huruf lebar penuh' => "contoh.\u{FF41}",
+        'angka Arab' => "contoh.\u{661}",
+        'titik lebar penuh' => "contoh\u{FF0E}a",
+        'strip' => 'contoh.a-b',
+        'garis miring' => 'contoh/a',
+        'titik di awal' => '.contoh.a',
+        'titik di akhir' => 'contoh.a.',
+        'titik ganda' => 'contoh..a',
+        'hanya titik' => '.',
+    ]);
 
     it('melaporkan semua kesalahan sekaligus tanpa masalah turunan', function () {
         $baris = barisContoh([

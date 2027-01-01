@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Organization\Services;
 
+use App\Modules\Organization\Contracts\BranchTimeZone;
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use InvalidArgumentException;
 
@@ -22,5 +24,11 @@ final class EffectiveDate
         }
 
         return $date->format('Y-m-d');
+    }
+
+    /** Hari ini untuk data yang tidak terikat cabang, menurut WIT, yang paling dulu berganti hari. Berjam 00:00:00. */
+    public static function today(): CarbonImmutable
+    {
+        return CarbonImmutable::today(BranchTimeZone::Jayapura->value);
     }
 }
