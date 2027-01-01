@@ -36,14 +36,20 @@ final readonly class RetentionPeriods
         return RetentionDates::isExpired($startsOn, $this->months($dataType));
     }
 
-    private function months(string $dataType): int
+    /** Masa simpan dalam bulan yang berlaku pada tanggal itu, menurut yang tercatat sekarang. Null bila belum ada. */
+    public function monthsOn(string $dataType, DateTimeInterface $date): ?int
     {
         return RetentionPeriod::query()
             ->where('data_type', $dataType)
-            ->where('effective_from', '<=', RetentionDates::today()->format('Y-m-d'))
+            ->where('effective_from', '<=', $date->format('Y-m-d'))
             ->orderByDesc('effective_from')
             // Pada tanggal yang sama, yang terakhir dicatat menggantikan yang salah ketik.
             ->orderByDesc('id')
-            ->value('months') ?? throw new RetentionPeriodMissing($dataType);
+            ->value('months');
+    }
+
+    private function months(string $dataType): int
+    {
+        return $this->monthsOn($dataType, RetentionDates::today()) ?? throw new RetentionPeriodMissing($dataType);
     }
 }

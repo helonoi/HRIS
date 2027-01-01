@@ -171,15 +171,15 @@ it('menerima class bantu di folder resource', function () {
 it('menemukan jenis data yang punya masa simpan, tanpa class abstrak dan class lain di Services/', function () {
     $penemu = new ModuleFinder(FOLDER_MODUL_FIKTIF, 'Tests\Fixtures\ModulFiktif');
 
-    expect($penemu->retainedData())->toBe([CatatanContoh::class, ArsipPenerima::class])
-        ->and($this->penemu->retainedData())->toBe([]);
+    expect($penemu->retentionTypes())->toBe([CatatanContoh::class, ArsipPenerima::class])
+        ->and($this->penemu->retentionTypes())->toBe([]);
 });
 
 it('menolak class di Services/ yang tidak sesuai letaknya', function () {
     mkdir("{$this->folder}/Cuti/Services");
     ($this->tulis)('Cuti/Services/ArsipCuti.php', 'namespace App\Modules\Leave\Services; class ArsipCuti {}');
 
-    expect(fn () => $this->penemu->retainedData())->toThrow(new InvalidModule(
+    expect(fn () => $this->penemu->retentionTypes())->toThrow(new InvalidModule(
         "{$this->folder}/Cuti/Services/ArsipCuti.php", 'App\Modules\Cuti\Services\ArsipCuti', 'isinya App\Modules\Leave\Services\ArsipCuti',
     ));
 });

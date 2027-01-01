@@ -19,4 +19,9 @@ final class ArsipPenerima extends DataSimpanDasar
     {
         return "Arsip fiktif {$this->config->get('app.locale')}";
     }
+
+    public function startDescription(): string
+    {
+        return 'sejak arsip ditutup';
+    }
 }
