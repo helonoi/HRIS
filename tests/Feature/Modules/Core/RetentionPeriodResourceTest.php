@@ -88,8 +88,7 @@ it('mencatat isian formulir atas nama pengguna yang login', function () {
         ->assertJsonPath('components.0.effects.redirect', url(ALAMAT_MASA_SIMPAN));
     $baru = RetentionPeriod::query()->sole();
 
-    expect($baru->only(['data_type', 'months', 'policy_reference']))->toBe(['data_type' => 'uji.catatan', 'months' => 3, 'policy_reference' => 'Dokumen Fiktif 1'])
-        ->and($baru->effective_from->format('Y-m-d'))->toBe('2027-07-08')
+    expect($baru->attributesToArray())->toMatchArray(['data_type' => 'uji.catatan', 'months' => 3, 'effective_from' => '2027-07-08', 'policy_reference' => 'Dokumen Fiktif 1'])
         ->and($baru->recorder->can('Create:RetentionPeriod'))->toBeTrue();
 });
 
