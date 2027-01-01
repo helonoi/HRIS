@@ -6,24 +6,35 @@ namespace App\Modules\Organization\Filament\Resources\Employees\Pages;
 
 use App\Models\User;
 use App\Modules\Core\Contracts\AccessLogger;
+use App\Modules\Core\Contracts\SensitiveValue;
 use App\Modules\Core\Enums\AccessAction;
 use App\Modules\Organization\Contracts\AssignmentStatus;
 use App\Modules\Organization\Events\EmployeePageBuilding;
 use App\Modules\Organization\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Services\PlacementHistory;
+use Filament\Actions\Action;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Locale;
 
 /** @extends ViewRecord<Employee> */
 final class ViewEmployee extends ViewRecord
 {
+    /** Panjangnya tetap, supaya panjang nilai aslinya tidak ikut terlihat. */
+    private const string MASK = '••••••••';
+
     protected static string $resource = EmployeeResource::class;
+
+    /** Tidak disimpan Livewire, jadi permintaan berikutnya menyamarkan nilainya lagi. */
+    private bool $revealed = false;
 
     public function mount(int|string $record): void
     {
@@ -42,6 +53,7 @@ final class ViewEmployee extends ViewRecord
 
         return $schema->columns(1)->components([
             $this->summary($employee, $history),
+            $this->personalData($employee),
             $this->history($history),
             ...$page->sections(),
         ]);
@@ -63,6 +75,53 @@ final class ViewEmployee extends ViewRecord
             $unit('branch', 'Cabang'),
             $unit('legal_entity', 'Badan hukum'),
         ]);
+    }
+
+    private function personalData(Employee $employee): Section
+    {
+        $labels = [
+            'nationality' => 'Kewarganegaraan',
+            'nik' => SensitiveValue::Nik->label(),
+            'npwp_number' => SensitiveValue::Npwp->label(),
+            'bpjs_health_number' => SensitiveValue::BpjsHealth->label(),
+            'bpjs_employment_number' => SensitiveValue::BpjsEmployment->label(),
+            'passport_number' => SensitiveValue::Passport->label(),
+            'residence_permit_number' => SensitiveValue::ResidencePermit->label(),
+            'residence_permit_expires_on' => 'Izin tinggal berlaku sampai',
+        ];
+
+        return Section::make('Data pribadi')->key('data-pribadi')->description('Setiap kali ditampilkan, nama Anda dan waktunya dicatat.')->columns(3)
+            ->visible(fn (): bool => $this->viewer()->can('reveal', $employee))
+            ->headerActions([
+                Action::make('reveal')->label('Tampilkan')->icon(Heroicon::OutlinedEye)->color('gray')
+                    ->hidden(fn (): bool => $this->revealed)
+                    ->authorize(fn (): bool => $this->viewer()->can('reveal', $employee))
+                    ->action(function () use ($employee): void {
+                        // Dicatat dulu. Bila gagal, exception-nya menghentikan jawaban sebelum nilainya terkirim.
+                        app(AccessLogger::class)->record($this->viewer(), AccessAction::Reveal, $employee);
+                        $this->revealed = true;
+                    }),
+                Action::make('conceal')->label('Sembunyikan')->icon(Heroicon::OutlinedEyeSlash)->color('gray')
+                    ->visible(fn (): bool => $this->revealed)
+                    ->alpineClickHandler('$wire.$refresh()'),
+            ])
+            ->schema(array_map(fn (string $column, string $label): TextEntry => TextEntry::make("personal_{$column}")->label($label)->placeholder('Belum diisi')
+                ->state(fn (): ?string => $this->personalValue($employee, $column)), array_keys($labels), $labels));
+    }
+
+    private function personalValue(Employee $employee, string $column): ?string
+    {
+        // Nilai mentah, supaya yang masih tersamar tidak perlu didekripsi.
+        if ($employee->getRawOriginal($column) === null) {
+            return null;
+        }
+
+        return match (true) {
+            ! $this->revealed => self::MASK,
+            $column === 'nationality' => Locale::getDisplayRegion("-{$employee->nationality}", 'id') ?: $employee->nationality,
+            $column === 'residence_permit_expires_on' => Carbon::parse($employee->residence_permit_expires_on)->translatedFormat('j M Y'),
+            default => $employee->getAttribute($column),
+        };
     }
 
     /** @param  list<array<string, mixed>>  $history */
