@@ -48,6 +48,11 @@ final readonly class EmployeeDirectory
             : $employees->whereIntegerInRaw('employees.id', $this->reportIds($user));
     }
 
+    public function includes(User $user, Employee $employee): bool
+    {
+        return $user->can('viewAll', Employee::class) || in_array($employee->id, $this->reportIds($user), true);
+    }
+
     /** @return list<int> Kosong bila akunnya tidak terhubung ke karyawan yang bekerja. */
     private function reportIds(User $user): array
     {
