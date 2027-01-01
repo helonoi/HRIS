@@ -40,6 +40,9 @@ final class RegulationRowParser
     private const string INVISIBLE = '/[\p{Z}\p{C}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180D}\x{180F}'
         .'\x{2800}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{1D159}\x{E0100}-\x{E01EF}]/u';
 
+    /** Hanya ASCII, supaya dua kode yang tampak sama tidak pernah dianggap berbeda. */
+    private const string CODE = '/^[A-Za-z0-9_]++(\.[A-Za-z0-9_]++)*+\z/';
+
     /**
      * @return RegulationRow|non-empty-list<string> Baris yang bersih, atau daftar masalahnya.
      */
@@ -109,6 +112,8 @@ final class RegulationRowParser
             'kode' => match (true) {
                 ! is_string($value) => 'harus teks',
                 preg_match(self::INVISIBLE, $value) !== 0 => 'tidak boleh berisi spasi atau karakter tak terlihat',
+                preg_match(self::CODE, $value) !== 1 => 'hanya boleh berisi huruf A-Z dan a-z (bukan huruf beraksen atau '
+                    .'aksara lain yang mirip), angka, dan garis bawah, dengan satu titik di antara bagiannya',
                 default => null,
             },
             'desimal' => $this->isDecimal($value) ? null : 'harus teks desimal, misalnya "2.5"',
