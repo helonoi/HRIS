@@ -5,6 +5,8 @@ use App\Modules\Core\Modules\InvalidModule;
 use App\Modules\Core\Modules\ModuleFinder;
 use Illuminate\Filesystem\Filesystem;
 use Tests\Fixtures\ModulFiktif\Contoh\Console\Laporan\PerintahContoh;
+use Tests\Fixtures\ModulFiktif\Contoh\Services\CatatanContoh;
+use Tests\Fixtures\ModulFiktif\Penerima\Services\Arsip\ArsipPenerima;
 
 const FOLDER_MODUL_FIKTIF = __DIR__.'/../../../Fixtures/ModulFiktif';
 
@@ -164,6 +166,22 @@ it('menerima class bantu di folder resource', function () {
     require "{$this->folder}/Cuti/Filament/Resources/Cuti/Tables/{$nama}.php";
 
     expect($this->penemu->filamentFolders())->toHaveCount(1);
+});
+
+it('menemukan jenis data yang punya masa simpan, tanpa class abstrak dan class lain di Services/', function () {
+    $penemu = new ModuleFinder(FOLDER_MODUL_FIKTIF, 'Tests\Fixtures\ModulFiktif');
+
+    expect($penemu->retainedData())->toBe([CatatanContoh::class, ArsipPenerima::class])
+        ->and($this->penemu->retainedData())->toBe([]);
+});
+
+it('menolak class di Services/ yang tidak sesuai letaknya', function () {
+    mkdir("{$this->folder}/Cuti/Services");
+    ($this->tulis)('Cuti/Services/ArsipCuti.php', 'namespace App\Modules\Leave\Services; class ArsipCuti {}');
+
+    expect(fn () => $this->penemu->retainedData())->toThrow(new InvalidModule(
+        "{$this->folder}/Cuti/Services/ArsipCuti.php", 'App\Modules\Cuti\Services\ArsipCuti', 'isinya App\Modules\Leave\Services\ArsipCuti',
+    ));
 });
 
 it('menolak folder modul yang tidak ada', function () {
