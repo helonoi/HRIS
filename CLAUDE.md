@@ -20,7 +20,7 @@ Layanan Core yang dipakai semua modul. Jangan membuat versi sendiri:
 - **Tarif berlapis (TER dan Pasal 17):** `Contracts\RegulationBrackets`. `bracketFor()` mencari satu
   lapis yang memuat nominal, `calculateByBracket()` menghitung per lapis. Bulatkan nominalnya sebelum
   memanggil; hasil hitungannya belum dibulatkan. `$boundUnit` diisi satuan tabelnya, bukan periode
-  nominalnya. Cara membaca batas lapisnya belum disahkan akuntan (#241).
+  nominalnya.
 - **Catatan akses data pribadi:** `Contracts\AccessLogger`. Catat dulu, baru kirim datanya.
 - **Riwayat perubahan data:** trait `Contracts\AuditsSafely`, dengan `$auditInclude` di model.
   Kolom di luar daftar itu hanya tercatat `[BERUBAH]`. `saveQuietly()` dan perubahan lewat query
