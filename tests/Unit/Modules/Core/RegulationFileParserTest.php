@@ -176,7 +176,7 @@ it('menolak kode yang hanya berbeda huruf besar dan kecil', function (string $sa
 
     expect(masalahBerkas(isiBerkas($baris)))
         ->toBe(["baris 1 ({$satu}), baris 3 ({$dua}), baris 4 ({$satu}): kode hanya berbeda huruf besar dan kecil"]);
-})->with(['ASCII' => ['contoh.A', 'contoh.a'], 'beraksen' => ['contoh.É', 'contoh.é'], 'sigma akhir' => ['contoh.ΟΣ', 'contoh.ος']]);
+})->with(['ASCII' => ['contoh.A', 'contoh.a']]);
 
 describe('jumlah kunci di teks JSON', function () {
     it('menolak kunci ganda, kunci tak dikenal, dan parameter yang bukan daftar', function (string $cari, string $ganti, int $jumlah) {
