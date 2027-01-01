@@ -9,6 +9,7 @@ use App\Modules\Core\Contracts\AccessLogger;
 use App\Modules\Core\Enums\AccessAction;
 use App\Modules\Organization\Filament\Resources\Employees\EmployeeResource;
 use App\Modules\Organization\Models\Employee;
+use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Support\Facades\Auth;
 
@@ -34,6 +35,11 @@ final class ListEmployees extends ListRecords
         /** @var User $actor */
         $actor = Auth::user();
         app(AccessLogger::class)->record($actor, AccessAction::View, Employee::class);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [CreateAction::make()->label('Tambah karyawan')];
     }
 
     public function getSubheading(): ?string

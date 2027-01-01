@@ -12,4 +12,11 @@ use RuntimeException;
  * boleh ditampilkan ke pengguna.
  * Internal modul Organization.
  */
-final class EmployeeRejected extends RuntimeException {}
+final class EmployeeRejected extends RuntimeException
+{
+    /** @param  string|null  $column  Kolom `employees` yang ditolak, supaya formulir bisa menampilkan pesannya di isiannya. */
+    public function __construct(string $message, public readonly ?string $column = null)
+    {
+        parent::__construct($message);
+    }
+}

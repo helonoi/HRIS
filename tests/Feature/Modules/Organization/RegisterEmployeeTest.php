@@ -202,3 +202,19 @@ it('hanya menghasilkan satu karyawan dari dua pendaftaran bersamaan dengan NIK y
         ->and(AlatUjiPenempatan::riwayat(Employee::query()->sole()))->toBe(['2026-07-01 onboarding'])
         ->and(EmployeeAssignment::query()->count())->toBe(1);
 });
+
+it('memeriksa identitas dengan aturan yang sama tanpa menyimpan apa pun', function () {
+    $periksa = fn (array $numbers) => app(RegisterEmployee::class)->checkIdentity('EMP 31', 'Rahasia Baru', $numbers);
+    $semula = ($this->isiTabel)();
+    $periksa(['nationality' => 'ID', 'nik' => NIK_UJI_PENDAFTARAN]);
+    expect(($this->isiTabel)())->toEqual($semula);
+
+    // Nomor yang baru diperiksa masih bisa dipakai. Sesudah tersimpan, pemeriksaannya menolak dan menyebut kolomnya.
+    ($this->daftar)();
+    $semula = ($this->isiTabel)();
+    $galat = rescue(fn () => $periksa(['nationality' => 'ID', 'nik' => NIK_UJI_PENDAFTARAN]), fn (Throwable $galat) => $galat, report: false);
+    expect([$galat::class, $galat->getMessage(), $galat->column])->toBe([EmployeeRejected::class, 'Nomor induk ini sudah dipakai.', 'employee_number'])
+        ->and(($this->isiTabel)())->toEqual($semula)
+        // Transaksinya sendiri selesai, jadi perubahan berikutnya tidak ikut dibatalkan.
+        ->and(DB::transactionLevel())->toBe(1);
+});

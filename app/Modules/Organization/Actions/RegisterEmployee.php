@@ -73,6 +73,27 @@ final readonly class RegisterEmployee
     }
 
     /**
+     * Memeriksa identitasnya sebelum penempatannya diisi, dengan aturan dan pesan yang sama seperti handle(), karena
+     * karyawannya memang disimpan lalu dibatalkan. Nomornya masih bisa dipakai orang lain sebelum handle() dijalankan.
+     *
+     * @param  array{nik?: ?string, bpjs_health_number?: ?string, bpjs_employment_number?: ?string, passport_number?: ?string, residence_permit_number?: ?string, npwp_number?: ?string, nationality?: ?string, residence_permit_expires_on?: ?string}  $numbers
+     *
+     * @throws NameRejected
+     * @throws EmployeeRejected
+     */
+    public function checkIdentity(#[SensitiveParameter] string $employeeNumber, #[SensitiveParameter] string $name, #[SensitiveParameter] array $numbers): void
+    {
+        DB::beginTransaction();
+
+        try {
+            self::requireNotFormer($numbers['nik'] ?? null);
+            $this->saveEmployee->handle($employeeNumber, $name, user: null, numbers: $numbers);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /**
      * Diperiksa sebelum menyimpan, karena nomor induk lama yang ikut diketik lagi akan ditolak lebih dulu sebagai nomor
      * ganda. NIK ganda lainnya, juga yang salah format, ditolak SaveEmployee.
      *
@@ -85,7 +106,7 @@ final readonly class RegisterEmployee
         $last = $ownerId === null ? null : EmployeeAssignment::query()->where('employee_id', $ownerId)->whereNull('voided_at')->orderByDesc('effective_from')->first();
 
         if ($last?->status->isWorking() === false) {
-            throw new EmployeeRejected('NIK ini milik orang yang sudah tercatat keluar atau batal bergabung. Catat lewat proses masuk lagi, bukan sebagai karyawan baru.');
+            throw new EmployeeRejected('NIK ini milik orang yang sudah tercatat keluar atau batal bergabung. Catat lewat proses masuk lagi, bukan sebagai karyawan baru.', 'nik');
         }
     }
 }
