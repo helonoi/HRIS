@@ -6,6 +6,7 @@ namespace App\Modules\Organization\Filament\Resources\Employees;
 
 use App\Models\User;
 use App\Modules\Organization\Contracts\AssignmentStatus;
+use App\Modules\Organization\Filament\Resources\Employees\Pages\CreateEmployee;
 use App\Modules\Organization\Filament\Resources\Employees\Pages\ListEmployees;
 use App\Modules\Organization\Filament\Resources\Employees\Pages\ViewEmployee;
 use App\Modules\Organization\Models\Branch;
@@ -86,6 +87,8 @@ final class EmployeeResource extends Resource
     {
         return [
             'index' => ListEmployees::route('/'),
+            // Sebelum 'view', supaya `tambah` tidak dibaca sebagai id karyawan.
+            'create' => CreateEmployee::route('/tambah'),
             'view' => ViewEmployee::route('/{record}'),
         ];
     }

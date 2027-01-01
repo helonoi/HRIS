@@ -7,6 +7,7 @@ namespace App\Modules\Organization\Services;
 use App\Models\User;
 use App\Modules\Organization\Contracts\EmployeeAssignments;
 use App\Modules\Organization\Models\Employee;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -19,17 +20,17 @@ final readonly class EmployeeDirectory
     public function __construct(private EmployeeAssignments $assignments) {}
 
     /**
-     * Nama, nomor induk, dan penempatan yang berlaku hari ini, satu baris per karyawan. Kolom lain di `employees` sengaja
+     * Nama, nomor induk, dan penempatan yang berlaku pada $date, satu baris per karyawan. Kolom lain di `employees` sengaja
      * tidak dibaca, jadi nomor identitas tidak pernah sampai ke daftar. Yang belum punya penempatan berlaku tetap ada.
      *
+     * @param  CarbonImmutable|null  $date  Null berarti hari ini. Siapa yang terlihat selalu menurut hari ini.
      * @return Builder<Employee>
      */
-    public function listFor(User $user): Builder
+    public function listFor(User $user, ?CarbonImmutable $date = null): Builder
     {
-        $today = EffectiveDate::today();
         // Status tidak disaring, supaya yang sudah keluar tetap terlihat keluar dan tidak kembali ke penempatan lamanya.
         $latest = DB::table('employee_assignments')->whereColumn('employee_id', 'employees.id')->whereNull('voided_at')
-            ->where('effective_from', '<=', EffectiveDate::day($today))->orderByDesc('effective_from')->limit(1);
+            ->where('effective_from', '<=', EffectiveDate::day($date ?? EffectiveDate::today()))->orderByDesc('effective_from')->limit(1);
         $rows = DB::table('employees')->leftJoinLateral($latest, 'placement')
             ->leftJoin('legal_entities', 'legal_entities.id', 'placement.legal_entity_id')
             ->leftJoin('branches', 'branches.id', 'placement.branch_id')

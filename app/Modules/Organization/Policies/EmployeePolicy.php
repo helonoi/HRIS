@@ -39,9 +39,10 @@ final readonly class EmployeePolicy
         return $user->can('Reveal:Employee') && $this->view($user, $employee);
     }
 
-    public function create(): bool
+    /** Menambah karyawan. Atasan yang bisa dipilih tetap hanya yang terlihat oleh penggunanya. */
+    public function create(User $user): bool
     {
-        return false;
+        return $user->can('Create:Employee');
     }
 
     public function update(): bool

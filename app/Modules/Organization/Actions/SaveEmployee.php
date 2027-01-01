@@ -67,7 +67,7 @@ final readonly class SaveEmployee
         // NIK yang salah kolom akan tersimpan polos di `employees` dan `audits`. Selain spasi, titik, dan tanda
         // hubung, semua karakter di luar ASCII ikut diabaikan, supaya jenis spasi dan tanda hubung lain tidak lolos.
         if (preg_match('/^[0-9]{16}$/D', (string) preg_replace('#[^!-,/-~]+#', '', $employeeNumber)) === 1) {
-            throw new EmployeeRejected('Nomor induk ini tampak seperti NIK. Isi NIK di kolomnya sendiri.');
+            throw new EmployeeRejected('Nomor induk ini tampak seperti NIK. Isi NIK di kolomnya sendiri.', 'employee_number');
         }
 
         $employee->employee_number = $employeeNumber;
@@ -84,7 +84,7 @@ final readonly class SaveEmployee
         // CHECK di database tidak bisa menjaganya, karena index tiap jenis nomor berbeda. Hanya bila salah satunya
         // berubah, supaya nomor lama yang tidak terbuka tidak menghalangi perubahan data lain.
         if ($employee->isDirty(['nik', 'npwp_number']) && self::usesNikAsNpwp($employee)) {
-            throw new EmployeeRejected('NPWP ini sama dengan NIK karyawan ini. Kosongkan NPWP-nya.');
+            throw new EmployeeRejected('NPWP ini sama dengan NIK karyawan ini. Kosongkan NPWP-nya.', 'npwp_number');
         }
 
         try {
@@ -92,13 +92,13 @@ final readonly class SaveEmployee
         } catch (UniqueConstraintViolationException $exception) {
             // Tidak diperiksa sebelum menyimpan, karena orang lain bisa memakainya di antaranya.
             throw match ($exception->index) {
-                'employees_employee_number_unique' => new EmployeeRejected('Nomor induk ini sudah dipakai.'),
-                'employees_user_id_unique' => new EmployeeRejected('Akun login ini sudah terhubung ke karyawan lain.'),
-                'employees_nik_index_unique' => new EmployeeRejected('NIK ini sudah dipakai.'),
-                'employees_bpjs_health_number_index_unique' => new EmployeeRejected('Nomor BPJS Kesehatan ini sudah dipakai.'),
-                'employees_bpjs_employment_number_index_unique' => new EmployeeRejected('Nomor BPJS Ketenagakerjaan ini sudah dipakai.'),
-                'employees_passport_number_index_unique' => new EmployeeRejected('Nomor paspor ini sudah dipakai.'),
-                'employees_npwp_number_index_unique' => new EmployeeRejected('NPWP ini sudah dipakai.'),
+                'employees_employee_number_unique' => new EmployeeRejected('Nomor induk ini sudah dipakai.', 'employee_number'),
+                'employees_user_id_unique' => new EmployeeRejected('Akun login ini sudah terhubung ke karyawan lain.', 'user_id'),
+                'employees_nik_index_unique' => new EmployeeRejected('NIK ini sudah dipakai.', 'nik'),
+                'employees_bpjs_health_number_index_unique' => new EmployeeRejected('Nomor BPJS Kesehatan ini sudah dipakai.', 'bpjs_health_number'),
+                'employees_bpjs_employment_number_index_unique' => new EmployeeRejected('Nomor BPJS Ketenagakerjaan ini sudah dipakai.', 'bpjs_employment_number'),
+                'employees_passport_number_index_unique' => new EmployeeRejected('Nomor paspor ini sudah dipakai.', 'passport_number'),
+                'employees_npwp_number_index_unique' => new EmployeeRejected('NPWP ini sudah dipakai.', 'npwp_number'),
                 default => $exception,
             };
         } catch (QueryException $exception) {
@@ -152,6 +152,6 @@ final readonly class SaveEmployee
             ? preg_match('/\A[A-Z]{2}\z/', $text) === 1
             : preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $text, $date) === 1 && checkdate((int) $date[2], (int) $date[3], (int) $date[1]));
 
-        return $valid ? $text : throw new EmployeeRejected(self::DETAILS[$column]);
+        return $valid ? $text : throw new EmployeeRejected(self::DETAILS[$column], $column);
     }
 }
