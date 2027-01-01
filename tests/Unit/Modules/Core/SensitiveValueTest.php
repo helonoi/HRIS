@@ -365,6 +365,7 @@ it('tidak mengubah nama jenis yang dipakai blind index', function (string $nama,
     ['passport', SensitiveValue::Passport],
     ['residence_permit', SensitiveValue::ResidencePermit],
     ['npwp', SensitiveValue::Npwp],
+    ['case_number', SensitiveValue::CaseNumber],
 ]);
 
 it('selalu menolak nomor pengisi di kolom NPWP dan NIK', function (SensitiveValue $jenis, string $alasan, array $ketikan) {
@@ -389,3 +390,48 @@ it('menyamakan NPWP 15 dan 16 angka hanya untuk index, tanpa mengubah jenis lain
         // Panjang yang sama di jenis lain tidak ikut ditambah nol.
         ->and(SensitiveValue::BankAccount->indexForm('999999999123456'))->toBe('999999999123456');
 })->with('contoh nilai sensitif');
+
+it('mempertahankan bentuk asli nomor perkara', function (string $ketikan, string $baku) {
+    expect(SensitiveValue::CaseNumber->normalize($ketikan))->toBe($baku)
+        ->and(SensitiveValue::CaseNumber->normalize($baku))->toBe($baku)
+        ->and(SensitiveValue::CaseNumber->normalizeForSearch($ketikan))->toBe($baku);
+})->with([
+    'utuh' => ['99/Pdt.Sus-PHI/2099/PN Uji', '99/Pdt.Sus-PHI/2099/PN Uji'],
+    'semua tanda yang boleh' => ['No. 99/Uji-A (b): c, 2099', 'No. 99/Uji-A (b): c, 2099'],
+    'mirip akhiran Excel, notasi ilmiah, dan samaran' => ['1.5E10/XXX/99.0', '1.5E10/XXX/99.0'],
+    'akhiran koma nol' => ['99,00', '99,00'],
+    'nomor pengisi' => ['0000000000000000', '0000000000000000'],
+    'dua nomor panjang' => ['990011 / 990022', '990011 / 990022'],
+    'tanda hubung dari Word' => ["99/Sus\u{2013}PHI\u{2014}A\u{2011}B\u{FF0D}C", '99/Sus-PHI-A-B-C'],
+    'spasi dan baris baru' => [" \t99/Uji \u{A0}\r\n 2099\0/PN\u{3000}Uji\u{2028}", '99/Uji 2099 /PN Uji'],
+    'tak terlihat' => ["\u{FEFF}99/\u{200B}U\u{AD}ji \u{2060} 2099\u{202E}", '99/Uji 2099'],
+    'panjang pas 100' => [' '.str_repeat('9a', 50).' ', str_repeat('9a', 50)],
+]);
+
+it('menolak nomor perkara yang salah tanpa menyebut nilainya', function () {
+    $jenis = SensitiveValue::CaseNumber;
+    $karakter = 'hanya boleh berisi huruf, angka, spasi, dan tanda . , / - ( ) :';
+
+    expectDitolakNilaiSensitif($jenis, 'lebih dari 100 karakter', [str_repeat('9a', 50).'b']);
+    expectDitolakNilaiSensitif($jenis, 'tidak memuat angka', ['belum terbit', '(-.,/:)', '- / - / -']);
+    expectDitolakNilaiSensitif($jenis, $karakter, [
+        '99/Uji_2099', "99/Uji'2099", '99/Uji*2099', '99/Uji#2099', '99/Ujié2099', '99/Ujı/2099', '٣٣/Uji/٣٣', '９９/Uji/2099', "99/Uji\u{2212}2099", '<b>99</b>',
+    ]);
+    expectDitolakNilaiSensitif($jenis, 'teksnya rusak, bukan UTF-8', ["99/Uji/2099\xA0", "\xED\xA0\x80/99/Uji"]);
+
+    foreach ([99, 99.5, true, ['99/Uji']] as $bukanTeks) {
+        expect(tolakNilaiSensitif($jenis, $bukanTeks)?->getMessage())->toBe('Nomor perkara ditolak: harus berupa teks.');
+    }
+
+    foreach ([null, '', " \u{A0}\u{200B}\n"] as $kosong) {
+        expect($jenis->normalize($kosong))->toBeNull();
+    }
+});
+
+it('mencari nomor perkara tanpa membedakan besar huruf dan pemisah, tetapi tetap membedakan kelompoknya', function () {
+    $index = fn (string $ketikan): string => SensitiveValue::CaseNumber->indexForm(SensitiveValue::CaseNumber->normalize($ketikan));
+
+    expect($index('99/Pdt.Sus-PHI/2099/PN Jkt.Pst'))->toBe('99 PDT SUS PHI 2099 PN JKT PST')
+        ->and($index('(99) pdt sus phi, 2099: pn jkt pst.'))->toBe('99 PDT SUS PHI 2099 PN JKT PST')
+        ->and($index('1/23'))->toBe('1 23')->and($index('12/3'))->toBe('12 3');
+});
