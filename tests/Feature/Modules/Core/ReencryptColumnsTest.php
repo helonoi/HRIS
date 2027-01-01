@@ -95,7 +95,8 @@ it('melanjutkan sisanya setelah terputus, tanpa menulis ulang yang sudah selesai
 
     expect($kode)->toBe(0)
         ->and($keluaran)->toContain('employees.nik: 401 dienkripsi ulang, 600 sudah')
-        ->and($jumlah)->toBe(['select' => 3, 'update' => 401])
+        // Satu dari empat select membaca retention_holds, yang kosong.
+        ->and($jumlah)->toBe(['select' => 4, 'update' => 401])
         ->and(array_slice(nikTersimpanUjiKunci(), 0, 600))->toBe(array_slice($sebagian, 0, 600));
 });
 

@@ -64,11 +64,11 @@ it('melaporkan semua nilai cocok, dan hanya membaca', function () {
         $kueri[] = strtok($satu->sql, ' ');
     });
 
-    $hasil = fn (string $kolom, int $cocok): string => "employees.{$kolom}: {$cocok} cocok, 0 tidak terbuka, 0 salah format, 0 index tidak cocok, 0 masih memakai kunci lama\n";
+    $hasil = fn (string $kolom, int $cocok, string $tabel = 'employees'): string => "{$tabel}.{$kolom}: {$cocok} cocok, 0 tidak terbuka, 0 salah format, 0 index tidak cocok, 0 masih memakai kunci lama\n";
     [$kode, $keluaran] = Alat::jalankan('data-pribadi:periksa');
 
     expect($kode)->toBe(0)
-        ->and($keluaran)->toBe($hasil('nik', 1).$hasil('bpjs_health_number', 2).$hasil('bpjs_employment_number', 3)
+        ->and($keluaran)->toBe($hasil('case_number', 0, 'retention_holds').$hasil('nik', 1).$hasil('bpjs_health_number', 2).$hasil('bpjs_employment_number', 3)
             .$hasil('passport_number', 2).$hasil('residence_permit_number', 2).$hasil('npwp_number', 0))
         ->and(array_unique($kueri))->toBe(['select']);
 });
