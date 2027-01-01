@@ -33,6 +33,12 @@ final readonly class EmployeePolicy
         return $user->can('View:Employee') && ($employee === null || $this->directory->includes($user, $employee));
     }
 
+    /** Menampilkan NIK dan data pribadi lain yang disamarkan. Hanya untuk karyawan yang halamannya boleh dibuka. */
+    public function reveal(User $user, ?Employee $employee = null): bool
+    {
+        return $user->can('Reveal:Employee') && $this->view($user, $employee);
+    }
+
     public function create(): bool
     {
         return false;

@@ -23,7 +23,11 @@ final class EmployeePageBuilding
 
     public function __construct(public readonly Employee $employee, public readonly User $viewer) {}
 
-    /** @param  int  $order  Dari yang terkecil, supaya urutannya tidak bergantung pada modul mana yang lebih dulu dimuat. */
+    /**
+     * Bagian yang punya tombol harus diberi key(), supaya tombolnya tidak tertukar dengan tombol bernama sama di bagian lain.
+     *
+     * @param  int  $order  Dari yang terkecil, supaya urutannya tidak bergantung pada modul mana yang lebih dulu dimuat.
+     */
     public function add(Component $section, int $order): void
     {
         $this->sections[] = [$order, $section];

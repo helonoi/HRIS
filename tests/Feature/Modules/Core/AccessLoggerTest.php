@@ -52,7 +52,7 @@ it('menulis satu baris lengkap untuk setiap aksi dalam request HTTP', function (
         'ip_address' => '2001:db8::7', 'user_agent' => 'Peramban Uji/1.0',
         'created_at' => '2027-01-15 08:30:00+00',
     ]])->and(AccessLog::query()->sole()->action)->toBe($aksi);
-})->with([[AccessAction::View, 'lihat'], [AccessAction::Export, 'ekspor'], [AccessAction::Download, 'unduh']]);
+})->with([[AccessAction::View, 'lihat'], [AccessAction::Export, 'ekspor'], [AccessAction::Download, 'unduh'], [AccessAction::Reveal, 'tampilkan']]);
 
 it('mencatat daftar dengan id subjek null dan ejaan resmi nama class', function (string $subjek) {
     catatAkses($this->pelaku, $subjek);
