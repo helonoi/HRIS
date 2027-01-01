@@ -3,6 +3,8 @@
 // Semua pengguna dan data di sini karangan.
 
 use App\Filament\Auth\Login;
+use App\Filament\Resources\Roles\RoleResource;
+use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
 use App\Modules\Core\Modules\DuplicatePanelAddress;
 use Filament\Facades\Filament;
@@ -38,7 +40,7 @@ beforeEach(function () {
 });
 
 it('menampilkan resource, halaman, dan widget modul fiktif di panel admin', function () {
-    $browser = new PeramburUji($this)->masuk(User::factory()->withAppAuthentication()->create());
+    $browser = new PeramburUji($this)->masuk(User::factory()->withRole()->withAppAuthentication()->create());
 
     $browser->buka('/admin')->assertOk()->assertSeeText([
         'Daftar contoh fiktif', 'Halaman contoh fiktif', 'Halaman penerima fiktif', 'Jumlah contoh fiktif',
@@ -57,7 +59,7 @@ it('tidak menambahkan isi modul ke panel selain admin', function () {
 it('mengarahkan tamu dan pengguna tanpa login dua langkah keluar dari halaman modul', function () {
     $tamu = new PeramburUji($this);
     $tanpaDuaLangkah = new PeramburUji($this);
-    $tanpaDuaLangkah->isiPassword(User::factory()->create()->email);
+    $tanpaDuaLangkah->isiPassword(User::factory()->withRole()->create()->email);
 
     foreach (ALAMAT_MODUL_FIKTIF as $alamat) {
         $tamu->buka($alamat)->assertRedirect('/admin/login');
@@ -69,7 +71,7 @@ it('mengarahkan tamu dan pengguna tanpa login dua langkah keluar dari halaman mo
 });
 
 it('menutup komponen modul yang sudah terbuka bila login dua langkahnya dicabut', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $browser = new PeramburUji($this)->masuk($user);
     $terbuka = [];
 
@@ -90,7 +92,7 @@ it('menutup komponen modul yang sudah terbuka bila login dua langkahnya dicabut'
 });
 
 it('tidak pernah menampilkan data resource tanpa policy', function () {
-    $browser = new PeramburUji($this)->masuk(User::factory()->withAppAuthentication()->create());
+    $browser = new PeramburUji($this)->masuk(User::factory()->withRole()->withAppAuthentication()->create());
     expect(AlatUjiPanelModul::resourceTanpaPolicy())->toBe([]);
 
     // Seperti di server. Dengan mode debug, halaman galatnya menampilkan potongan kode tes ini, termasuk teks yang dicari.
@@ -101,7 +103,7 @@ it('tidak pernah menampilkan data resource tanpa policy', function () {
 
     expect($respons->exception)->toBeInstanceOf(LogicException::class)
         ->and($respons->exception->getMessage())->toContain('Strict authorization mode is enabled', Contoh::class)
-        ->and(AlatUjiPanelModul::resourceTanpaPolicy())->toBe([ContohResource::class]);
+        ->and(AlatUjiPanelModul::resourceTanpaPolicy())->toBe([ContohResource::class, RoleResource::class, UserResource::class]);
     // Seluruh panel ikut mati, jadi resource seperti ini harus tertangkap sebelum digabung.
     $browser->buka('/admin')->assertInternalServerError();
 });

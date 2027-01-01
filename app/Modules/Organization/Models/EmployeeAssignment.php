@@ -19,10 +19,12 @@ use OwenIt\Auditing\Contracts\Auditable;
 /**
  * Penempatan seorang karyawan mulai tanggal tertentu, sampai perubahan berikutnya. Tidak pernah diubah atau dihapus,
  * hanya dibatalkan satu kali lewat `voided_at`. Unit dan alasannya kosong untuk status keluar dan batal bergabung.
+ * Riwayat karier adalah baris yang tidak dibatalkan. `corrects_id` terisi berarti baris ini koreksi, bukan perubahan biasa.
  * Internal modul Organization.
  *
  * @property AssignmentStatus $status
  * @property CarbonImmutable $effective_from
+ * @property int|null $corrects_id
  */
 #[UseFactory(EmployeeAssignmentFactory::class)]
 #[UsePolicy(EmployeeAssignmentPolicy::class)]
@@ -33,6 +35,8 @@ final class EmployeeAssignment extends Model implements Auditable
 
     public const null UPDATED_AT = null;
 
+    protected $attributes = ['corrects_id' => null];
+
     /**
      * Hanya id, tanggal, dan status, karena isi `audits` tidak bisa dihapus bila data karyawannya diminta dihapus.
      *
@@ -40,13 +44,25 @@ final class EmployeeAssignment extends Model implements Auditable
      */
     protected array $auditInclude = [
         'employee_id', 'effective_from', 'status', 'legal_entity_id', 'branch_id', 'department_id', 'position_id',
-        'manager_id', 'reason_id', 'original_position_id', 'recorder_id', 'voided_at',
+        'manager_id', 'reason_id', 'original_position_id', 'recorder_id', 'voided_at', 'corrects_id',
     ];
 
     /** @return BelongsTo<Employee, $this> */
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /** @return BelongsTo<self, $this> Baris salah yang digantikan baris ini, yang sudah dibatalkan. */
+    public function corrects(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'corrects_id');
+    }
+
+    /** Database menjamin jabatan asli hanya terisi pada penugasan sementara. */
+    public function isTemporary(): bool
+    {
+        return $this->original_position_id !== null;
     }
 
     /** @return array<string, string> */

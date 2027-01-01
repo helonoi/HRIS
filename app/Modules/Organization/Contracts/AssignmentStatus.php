@@ -16,4 +16,9 @@ enum AssignmentStatus: string
 
     /** Mundur sebelum hari pertama, jadi tidak terhitung sebagai karyawan keluar. */
     case DidNotJoin = 'did_not_join';
+
+    public function isWorking(): bool
+    {
+        return $this === self::Onboarding || $this === self::Active;
+    }
 }

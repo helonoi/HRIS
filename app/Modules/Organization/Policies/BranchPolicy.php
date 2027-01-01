@@ -4,34 +4,33 @@ declare(strict_types=1);
 
 namespace App\Modules\Organization\Policies;
 
-/**
- * Menolak semua aksi, karena izinnya baru diisi saat halamannya dibuat. Aksi yang tidak
- * tercantum di sini juga ditolak Gate. Internal modul Organization.
- */
+use App\Models\User;
+
+/** Izinnya dibuat `core:sinkron-izin` dan diberikan lewat halaman peran. Menonaktifkan memakai izin mengubah. Internal modul Organization. */
 final class BranchPolicy
 {
-    public function viewAny(): bool
+    public function viewAny(User $user): bool
     {
-        return false;
+        return $user->can('ViewAny:Branch');
     }
 
-    public function view(): bool
+    public function view(User $user): bool
     {
-        return false;
+        return $user->can('View:Branch');
     }
 
-    public function create(): bool
+    public function create(User $user): bool
     {
-        return false;
+        return $user->can('Create:Branch');
     }
 
-    public function update(): bool
+    public function update(User $user): bool
     {
-        return false;
+        return $user->can('Update:Branch');
     }
 
-    public function delete(): bool
+    public function delete(User $user): bool
     {
-        return false;
+        return $user->can('Delete:Branch');
     }
 }

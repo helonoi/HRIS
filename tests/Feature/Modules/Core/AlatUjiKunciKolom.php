@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /** Alat bantu bersama untuk tes perintah data-pribadi. Semua kunci dan nomor dibuat di sini. */
 final class AlatUjiKunciKolom
 {
-    public const array KOLOM_KARYAWAN = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number'];
+    public const array KOLOM_KARYAWAN = ['nik', 'bpjs_health_number', 'bpjs_employment_number', 'passport_number', 'residence_permit_number', 'npwp_number'];
 
     public static function kunci(): string
     {

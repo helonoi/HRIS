@@ -171,6 +171,7 @@ it('menampilkan isi Filament modul di permintaan web, sebelum dan sesudah optimi
             ->toEqualCanonicalizing([
                 'App\Modules\Cuti\Filament\Resources\CutiResource', 'App\Modules\Cuti\Filament\Pages\SaldoCuti',
                 'App\Modules\Cuti\Filament\Widgets\JumlahCuti', 'Filament\Pages\Dashboard', 'Filament\Widgets\AccountWidget',
+                'App\Filament\Resources\Roles\RoleResource', 'App\Filament\Resources\Users\UserResource',
             ]);
     };
 

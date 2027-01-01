@@ -72,6 +72,15 @@ final class EncryptedQueryBuilder extends Builder
      * @param  array<mixed>  $values
      * @return Collection<int, mixed>
      */
+    public function insertReturning(#[SensitiveParameter] array $values, array $returning = ['*'])
+    {
+        return parent::insertReturning($this->checked($values), $returning);
+    }
+
+    /**
+     * @param  array<mixed>  $values
+     * @return Collection<int, mixed>
+     */
     public function insertOrIgnoreReturning(#[SensitiveParameter] array $values, array $returning = ['*'], array|string|null $uniqueBy = null)
     {
         return parent::insertOrIgnoreReturning($this->checked($values), $returning, $uniqueBy);
@@ -91,6 +100,17 @@ final class EncryptedQueryBuilder extends Builder
         $this->checkRow($values);
 
         return parent::update($values);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return Collection<int, mixed>
+     */
+    public function updateReturning(#[SensitiveParameter] array $values, array $returning = ['*'])
+    {
+        $this->checkRow($values);
+
+        return parent::updateReturning($values, $returning);
     }
 
     /** @param  array<string, mixed>  $values */

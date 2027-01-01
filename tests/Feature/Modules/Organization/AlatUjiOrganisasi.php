@@ -6,16 +6,21 @@ use App\Models\User;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Services\NameCleaner;
 use Closure;
+use Filament\Livewire\Notifications;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 use stdClass;
+use Tests\Feature\PeramburUji;
+use Tests\TestCase;
 
 /** Alat bantu bersama untuk tes modul Organization. */
 final class AlatUjiOrganisasi
@@ -192,5 +197,30 @@ final class AlatUjiOrganisasi
             ...array_values(array_filter([...$wajib, 'restore', 'forceDelete', 'aksiLain'],
                 fn (string $aksi): bool => $gate->allows($aksi, $model) || $gate->allows($aksi, new $model))),
         ];
+    }
+
+    /** Browser milik pengguna yang izinnya hanya ini, lewat peran. */
+    public static function masukDenganIzin(TestCase $tes, string ...$izin): PeramburUji
+    {
+        Artisan::call('core:sinkron-izin');
+        Role::findOrCreate($peran = 'Peran '.Str::random())->givePermissionTo($izin);
+
+        return new PeramburUji($tes)->masuk(User::factory()->withRole($peran)->withAppAuthentication()->create());
+    }
+
+    /**
+     * Menekan tombol di baris $data pada daftar yang sedang terbuka, lalu menyetujui konfirmasinya.
+     *
+     * @return list<string> Judul dan isi pesan yang tampil sesudahnya. Kosong bila tombolnya tidak tersedia.
+     */
+    public static function tekan(PeramburUji $browser, string $halaman, string $tombol, Model $data): array
+    {
+        $browser->panggil($halaman, 'mountAction', [], [$tombol, [], ['table' => true, 'recordKey' => (string) $data->getKey()]])->assertOk();
+        // Seperti browser: pesannya diambil komponen lain, dengan kode dari jawaban tombolnya.
+        $kode = $browser->panggil($halaman, 'callMountedAction')->assertOk()->headers->get('X-Filament-Notifications');
+        $browser->panggil(Notifications::class, 'pullNotifications', [], [array_filter([$kode])])->assertOk();
+
+        return collect(json_decode($browser->snapshot[Notifications::class], true)['data']['notifications'][0])
+            ->flatMap(fn (array $pesan): array => [$pesan[0]['title'], $pesan[0]['body']])->filter()->values()->all();
     }
 }

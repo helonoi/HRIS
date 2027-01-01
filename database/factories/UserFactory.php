@@ -7,6 +7,7 @@ use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
 
 /**
  * @extends Factory<User>
@@ -42,6 +43,18 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /** Pengguna yang boleh masuk panel. Perannya tanpa izin apa pun, dan pemberiannya tidak tercatat di `audits`. */
+    public function withRole(string $name = 'Peran Fiktif'): static
+    {
+        return $this->afterCreating(fn (User $user) => $user->assignRole(Role::findOrCreate($name)));
+    }
+
+    /** Akun yang sudah ditutup, jadi tidak bisa login. */
+    public function closed(): static
+    {
+        return $this->state(fn (array $attributes) => ['closed_at' => now()]);
     }
 
     /** Pengguna yang sudah memasang login dua langkah. Kode pemulihan disimpan sebagai hash, sama seperti Filament. */

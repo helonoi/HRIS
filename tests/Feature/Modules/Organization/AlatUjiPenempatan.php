@@ -3,6 +3,7 @@
 namespace Tests\Feature\Modules\Organization;
 
 use App\Models\User;
+use App\Modules\Organization\Actions\CorrectEmployeeAssignment;
 use App\Modules\Organization\Actions\SaveEmployeeAssignment;
 use App\Modules\Organization\Contracts\AssignmentSnapshot;
 use App\Modules\Organization\Contracts\AssignmentStatus;
@@ -107,15 +108,37 @@ final class AlatUjiPenempatan
         $baris = self::berlaku($orang)->where('effective_from', '<=', $tanggal)->get()->last();
 
         return self::simpan($orang, $tanggal, [
+            ...self::isiBaris($baris),
+            'reason' => self::alasan(AssignmentReasonCode::ManagerChange),
+            'manager' => $atasan,
+            ...$isi,
+        ]);
+    }
+
+    /**
+     * Mengoreksi baris itu. Yang tidak ditulis di $isi sama dengan baris yang salah, tanpa batas akhir. Baris tanpa unit,
+     * misalnya keluar, butuh status dan unit di $isi.
+     *
+     * @param  array<string, mixed>  $isi  Nama parameternya sama dengan milik CorrectEmployeeAssignment.
+     */
+    public static function koreksi(EmployeeAssignment $salah, array $isi = [], ?string $tanggal = null): AssignmentSnapshot
+    {
+        return app(CorrectEmployeeAssignment::class)->handle(...[
+            'wrong' => $salah, 'effectiveFrom' => $tanggal === null ? $salah->effective_from : new DateTimeImmutable($tanggal),
+            ...($salah->legal_entity_id === null ? [] : self::isiBaris($salah)), 'recorder' => User::factory()->createQuietly(), 'confirmedThrough' => null, ...$isi,
+        ]);
+    }
+
+    /** @return array<string, mixed> Status dan unit baris itu, dengan nama parameter milik Action. */
+    private static function isiBaris(EmployeeAssignment $baris): array
+    {
+        return [
             'status' => $baris->status,
             'legalEntity' => LegalEntity::query()->findOrFail($baris->legal_entity_id),
             'branch' => Branch::query()->findOrFail($baris->branch_id),
             'department' => Department::query()->findOrFail($baris->department_id),
             'position' => Position::query()->findOrFail($baris->position_id),
-            'reason' => self::alasan(AssignmentReasonCode::ManagerChange),
-            'manager' => $atasan,
-            ...$isi,
-        ]);
+        ];
     }
 
     /** @return Builder<EmployeeAssignment> Baris yang tidak dibatalkan, dari tanggal terlama. */

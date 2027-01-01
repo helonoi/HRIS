@@ -4,9 +4,11 @@
 
 use App\Filament\Auth\Login;
 use App\Models\User;
+use App\Modules\Core\Actions\ChangeUserRoles;
 use Filament\Auth\MultiFactor\Pages\SetUpRequiredMultiFactorAuthentication as SetUpPage;
 use Filament\Pages\Dashboard;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Tests\Feature\PeramburUji;
 
@@ -24,14 +26,14 @@ test('tidak ada pendaftaran atau reset password', function (string $alamat) {
 
 test('pengguna tanpa login dua langkah hanya bisa membuka halaman pemasangan', function () {
     $browser = new PeramburUji($this);
-    $browser->isiPassword(User::factory()->create()->email);
+    $browser->isiPassword(User::factory()->withRole()->create()->email);
 
     $browser->buka('/admin')->assertRedirect(PeramburUji::PEMASANGAN);
     $browser->buka(PeramburUji::PEMASANGAN)->assertOk()->assertSee('Aplikasi authenticator');
 });
 
 test('halaman yang sudah terbuka ikut tertutup lewat Livewire', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $browser = new PeramburUji($this)->masuk($user);
     $browser->buka('/admin')->assertOk();
     $browser->panggil(Dashboard::class, '$refresh')->assertOk();
@@ -49,8 +51,36 @@ test('halaman yang sudah terbuka ikut tertutup lewat Livewire', function () {
     }
 });
 
+test('pengguna tanpa peran ditolak dengan pesan yang sama dengan password salah', function () {
+    [$tanpaPeran, $berperan] = [User::factory()->create(), User::factory()->withRole()->create()];
+    $browser = new PeramburUji($this);
+    $browser->isiPassword($berperan->email, 'password-salah');
+    $salah = $browser->galat(Login::class);
+    $browser->isiPassword($tanpaPeran->email);
+
+    expect($salah)->toHaveKey('data.email')
+        ->and($browser->galat(Login::class))->toBe($salah);
+    $browser->buka('/admin')->assertRedirect('/admin/login');
+});
+
+test('peran yang dicabut langsung menutup panel, juga halaman yang sudah terbuka', function () {
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
+    $browser = new PeramburUji($this)->masuk($user);
+    $browser->buka('/admin')->assertOk();
+    $browser->panggil(Dashboard::class, '$refresh')->assertOk();
+
+    // Dicabut orang lain, sementara halamannya masih terbuka.
+    Auth::setUser(User::factory()->create());
+    app(ChangeUserRoles::class)->handle($user, revoke: $user->roles->all());
+
+    $browser->panggil(Dashboard::class, '$refresh')->assertForbidden();
+    foreach (['/admin', '/admin/profile', PeramburUji::PEMASANGAN] as $alamat) {
+        $browser->buka($alamat)->assertForbidden();
+    }
+});
+
 test('pemasangan login dua langkah membuka panel dan memberi recovery code', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->withRole()->create();
     $browser = new PeramburUji($this);
     $browser->isiPassword($user->email);
     $browser->buka(PeramburUji::PEMASANGAN);
@@ -78,7 +108,7 @@ test('pemasangan login dua langkah membuka panel dan memberi recovery code', fun
 });
 
 test('kode diminta lagi setelah logout, dan kode lama ditolak', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $kode = PeramburUji::kode($user);
     $browser = new PeramburUji($this);
 
@@ -101,7 +131,7 @@ test('kode diminta lagi setelah logout, dan kode lama ditolak', function () {
 });
 
 test('satu kode hanya membuka satu dari dua login yang sama-sama menunggu', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $kode = PeramburUji::kode($user);
     $semua = [new PeramburUji($this), new PeramburUji($this, '198.51.100.7')];
 
@@ -117,7 +147,7 @@ test('satu kode hanya membuka satu dari dua login yang sama-sama menunggu', func
 });
 
 test('kode salah dan kode di luar 30 detik ditolak', function (Closure $kode) {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $browser = new PeramburUji($this);
     $browser->isiPassword($user->email);
     $browser->isiKode($kode($user));
@@ -133,7 +163,7 @@ test('kode salah dan kode di luar 30 detik ditolak', function (Closure $kode) {
 ]);
 
 test('pilihan "ingat saya" tidak ada dan diabaikan bila dikirim paksa', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     $semula = $user->getRememberToken();
     $browser = new PeramburUji($this);
     $browser->buka('/admin/login')->assertOk()->assertDontSee('data.remember', false)->assertDontSee('Ingat saya');
@@ -147,7 +177,7 @@ test('pilihan "ingat saya" tidak ada dan diabaikan bila dikirim paksa', function
 });
 
 test('model tanpa policy menjadi galat, bukan diizinkan', function () {
-    $user = User::factory()->withAppAuthentication()->create();
+    $user = User::factory()->withRole()->withAppAuthentication()->create();
     Route::get('/uji-tanpa-policy', fn () => get_authorization_response('viewAny', ModelTanpaPolicyUjiPanel::class)->allowed())->middleware('panel:admin');
 
     $this->actingAs($user)->withoutExceptionHandling()->get('/uji-tanpa-policy');

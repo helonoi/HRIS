@@ -9,6 +9,7 @@ use App\Modules\Organization\Contracts\PositionGradeEntry;
 use App\Modules\Organization\Enums\AssignmentReasonCode;
 use App\Modules\Organization\Exceptions\AssignmentRejected;
 use App\Modules\Organization\Models\EmployeeAssignment;
+use Illuminate\Support\Collection;
 
 /** Aturan status dan alasan untuk perubahan penempatan biasa. Tidak membaca database. Internal modul Organization. */
 final class AssignmentRules
@@ -20,7 +21,7 @@ final class AssignmentRules
 
     /**
      * @param  AssignmentReasonCode|null  $reason  Null untuk alasan buatan HR.
-     * @param  EmployeeAssignment|null  $replaced  Baris yang digantikan, yang masih bekerja. Null untuk penempatan pertama.
+     * @param  EmployeeAssignment|null  $replaced  Baris yang digantikan, yang masih bekerja. Null untuk penempatan pertama, termasuk saat masuk lagi.
      * @param  EmployeeAssignment|null  $next  Perubahan berikutnya yang sudah tercatat.
      *
      * @throws AssignmentRejected
@@ -45,6 +46,38 @@ final class AssignmentRules
 
         if ($message !== null) {
             throw new AssignmentRejected($message);
+        }
+    }
+
+    /**
+     * Status setiap penempatan harus bisa mengikuti status sebelumnya. Untuk koreksi dan pembatalan, yang mengubah apa
+     * yang mendahului perubahan berikutnya.
+     *
+     * @param  Collection<int, EmployeeAssignment>  $rows  Semua yang berlaku milik seorang karyawan, dari tanggal terlama.
+     *
+     * @throws AssignmentRejected
+     */
+    public static function checkOrder(Collection $rows, int $initialReasonId): void
+    {
+        $ended = [AssignmentStatus::Exited, AssignmentStatus::DidNotJoin];
+        $previous = null;
+
+        foreach ($rows as $row) {
+            $initial = $row->reason_id === $initialReasonId;
+            $valid = match (true) {
+                $previous === null => true,
+                in_array($previous->status, $ended, true) => $initial,
+                $row->status === AssignmentStatus::Exited => true,
+                $row->status === AssignmentStatus::Active => $initial === ($previous->status === AssignmentStatus::Onboarding),
+                default => $previous->status === AssignmentStatus::Onboarding && ! $initial,
+            };
+
+            if (! $valid) {
+                throw new AssignmentRejected('Perubahan mulai '.$row->effective_from->translatedFormat('j F Y')
+                    .' tidak lagi sesuai dengan status sebelumnya. Koreksi atau batalkan perubahan itu lebih dulu.');
+            }
+
+            $previous = $row;
         }
     }
 

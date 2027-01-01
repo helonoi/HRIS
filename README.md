@@ -133,8 +133,18 @@ php artisan make:filament-user
 Ketik password saat diminta. Jangan memakai `--password`, karena isinya tersimpan di riwayat
 terminal. Perintah ini tidak memeriksa panjang password, jadi pakai minimal 8 karakter.
 
-Segera login setelah akun dibuat. Selama login dua langkah belum dipasang, siapa pun yang tahu
-passwordnya bisa memasangnya lebih dulu.
+Lalu jadikan akun itu system admin:
+
+```bash
+php artisan core:beri-system-admin nama@contoh.test
+```
+
+**Semua orang terkunci dari panel sampai perintah ini dijalankan**, juga di server yang sudah punya
+akun. Akun tanpa peran ditolak dengan pesan yang sama dengan password salah, jadi periksa perannya dulu
+sebelum mengganti password. System admin mengelola akun dan peran, tanpa akses ke data karyawan.
+
+Segera login setelah itu. Selama login dua langkah belum dipasang, siapa pun yang tahu passwordnya bisa
+memasangnya lebih dulu.
 
 1. Login dengan email dan password. Halaman pemasangan login dua langkah terbuka sendiri.
 2. Tekan "Aktifkan", lalu pindai kode QR dengan aplikasi authenticator di HP.
@@ -144,6 +154,11 @@ passwordnya bisa memasangnya lebih dulu.
 
 Kode diminta setiap kali login. Password dan kode pemulihan diganti di halaman profil.
 
+Password yang salah dibatasi 5 kali per menit dan 20 kali per jam untuk satu akun, dari mana pun
+asalnya. Satu alamat IP dibatasi 30 percobaan per menit. Tidak ada akun yang terkunci permanen; tunggu
+sesuai angka di pesannya. Bila server memakai reverse proxy, isi `TRUSTED_PROXIES` seperti di bawah.
+Tanpa itu, semua orang berbagi batas satu alamat IP.
+
 Dua syarat di server:
 
 - **Jam tersinkron.** Kode hanya diterima sekitar 30 detik sebelum dan sesudah waktunya. Periksa
@@ -151,6 +166,71 @@ Dua syarat di server:
 - **`composer install` tanpa `--no-scripts`.** CSS, JavaScript, dan font panel dibuat oleh skrip itu.
   Tanpa skrip itu, halaman login tampil tanpa gaya dan tidak bisa dipakai. Skrip yang sama menghapus
   cache config, rute, dan view, jadi buat cache itu sesudahnya.
+
+### Peran system admin
+
+`core:beri-system-admin` aman dijalankan ulang: peran lain milik akun itu tidak berubah, dan izin system
+admin kembali ke daftar di `app/Modules/Core/Enums/SystemRole.php`. Perubahan peran tercatat di `audits`. Perintah
+`permission:assign-role`, `permission:create-role`, dan `permission:create-permission` dimatikan karena
+tidak meninggalkan catatan.
+
+### Menutup akun saat itu juga
+
+Pakai ini bila seseorang harus langsung kehilangan akses, misalnya karena diberhentikan mendadak. Di panel, buka
+**Pengguna**, tekan **Ubah** di baris orangnya, lalu **Tutup akun**. Cara ini yang dipakai sehari-hari, karena
+pelakunya ikut tercatat di `audits`. Akun sendiri tidak bisa ditutup dari sana.
+
+Izinnya bernama "Menutup dan membuka akun" dan dipegang system admin. Di server yang system admin-nya sudah ada,
+jalankan `core:beri-system-admin` sekali lagi supaya izin baru ini ikut. Peran lain yang diberi izin ini juga butuh
+"Melihat daftar" dan "Mengubah" pengguna, karena tombolnya ada di halaman ubah.
+
+Bila tidak ada yang bisa masuk panel, tutup dari terminal server:
+
+```bash
+php artisan core:tutup-akun nama@contoh.test
+```
+
+Akun itu tidak bisa login lagi, dan sesinya yang masih terbuka berhenti di permintaan berikutnya. Pesan loginnya
+sama dengan password salah. Peran dan datanya tidak berubah. Untuk membukanya lagi dengan peran yang sama:
+
+```bash
+php artisan core:buka-akun nama@contoh.test
+```
+
+Kedua perintah aman dijalankan ulang dan tercatat di `audits`, tetapi tanpa nama orang yang menjalankannya. Akun yang
+dibuka lagi dalam 2 jam bisa langsung memakai sesi lamanya.
+
+Akun karyawan yang keluar tertutup sendiri sehari sesudah hari terakhir kerjanya, menurut zona waktu cabangnya.
+Penutupan itu terpisah dari kedua cara di atas: membatalkan tanggal keluarnya tidak membuka akun yang ditutup lewat
+panel atau perintah, dan keduanya tidak membuka akun orang yang sudah keluar.
+
+### Mereset login dua langkah
+
+Pakai ini bila seseorang kehilangan HP dan kode pemulihannya. Yang masih punya dua kode pemulihan tidak butuh
+reset: satu untuk login, dan satu lagi untuk mematikan login dua langkah lama di halaman profil. Sesudah itu
+halaman pemasangan terbuka untuk HP barunya.
+
+**Pastikan dulu bahwa pemintanya memang pemilik akun**, dengan bertemu langsung atau menelepon nomor yang sudah
+dikenal. Perintah ini tidak bisa memeriksanya, dan orang yang mendapat password sementaranya menguasai akun itu.
+
+Jalankan di terminal server:
+
+```bash
+php artisan core:reset-dua-langkah nama@contoh.test
+```
+
+Perintah menanyakan email akun Anda sendiri, alasan dari daftar, dan konfirmasi. Setelah itu login dua langkah
+pengguna itu dicabut, password lamanya tidak berlaku, dan semua sesinya berakhir. Password sementara tampil sekali.
+
+1. Sampaikan password sementara langsung ke pemiliknya. Jangan lewat grup chat, dan jangan disimpan di file.
+2. Minta ia segera login dan memasang login dua langkah, seperti langkah di atas. Sebelum itu, siapa pun yang tahu
+   password sementaranya bisa memasangnya lebih dulu.
+3. Minta ia mengganti passwordnya di halaman profil.
+
+Bila password sementaranya hilang, jalankan perintahnya sekali lagi. Akun yang ditutup tetap tertutup.
+
+Reset tercatat di `audits` sebagai `login_dua_langkah_direset`, dengan alasan dan ID pelaku. Pelaku itu menurut
+email yang diketik di terminal, jadi bukan bukti siapa yang sebenarnya menjalankannya.
 
 ## Alamat reverse proxy di server
 
