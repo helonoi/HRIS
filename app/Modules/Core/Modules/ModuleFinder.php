@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Modules;
 
+use App\Modules\Core\Contracts\RetainedData;
 use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Resources\Resource;
@@ -15,7 +16,7 @@ use ReflectionClass;
 use ReflectionMethod;
 use Symfony\Component\Finder\Finder;
 
-/** Setiap folder langsung di bawah $path adalah satu modul. Dipakai ModuleServiceProvider. */
+/** Setiap folder langsung di bawah $path adalah satu modul. Dipakai ModuleServiceProvider dan RetainedDataTypes. */
 final readonly class ModuleFinder
 {
     public function __construct(private string $path, private string $namespace) {}
@@ -38,6 +39,21 @@ final readonly class ModuleFinder
         }
 
         return $commands;
+    }
+
+    /**
+     * Jenis data yang punya masa simpan, di Services/ termasuk subfoldernya.
+     *
+     * @return list<class-string<RetainedData>>
+     *
+     * @throws InvalidModule
+     */
+    public function retainedData(): array
+    {
+        return array_values(array_filter(
+            iterator_to_array($this->classes('Services')),
+            fn (string $class): bool => is_subclass_of($class, RetainedData::class) && ! new ReflectionClass($class)->isAbstract(),
+        ));
     }
 
     /** @return list<string> */
