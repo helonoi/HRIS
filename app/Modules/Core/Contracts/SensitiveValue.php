@@ -7,7 +7,7 @@ namespace App\Modules\Core\Contracts;
 use SensitiveParameter;
 
 /**
- * Jenis nomor pribadi yang dienkripsi, beserta aturan merapikan dan memeriksanya.
+ * Jenis nomor sensitif yang dienkripsi, beserta aturan merapikan dan memeriksanya.
  *
  * Nilai case, hasil normalize(), dan hasil indexForm() ikut menentukan blind index. Mengubah salah satunya setelah ada
  * data tersimpan membuat data lama tidak ditemukan lagi.
@@ -34,6 +34,9 @@ enum SensitiveValue: string
     /** NPWP yang bukan NIK. Bentuk 15 digit masih tertulis di dokumen lama. */
     case Npwp = 'npwp';
 
+    /** Nomor perkara atau surat pemeriksaan. Bentuknya tidak seragam, jadi disimpan seperti aslinya. */
+    case CaseNumber = 'case_number';
+
     /** Nomor sementara dari DJP dan nomor nol, yang dipakai bersama oleh orang yang nomornya belum ada. */
     private const array PLACEHOLDERS = ['9990000000999000', '0000000000000000'];
 
@@ -55,6 +58,10 @@ enum SensitiveValue: string
 
         if (! is_string($value)) {
             throw new InvalidSensitiveValue($this, 'harus berupa teks');
+        }
+
+        if ($this === self::CaseNumber) {
+            return $this->normalizeCaseNumber($value);
         }
 
         $text = preg_replace(self::SEPARATORS_EXCEPT_DECIMAL, '', $value);
@@ -106,6 +113,32 @@ enum SensitiveValue: string
         return $reason === null && preg_match($pattern, $text) === 1 ? $text : throw new InvalidSensitiveValue($this, $reason ?? $rule);
     }
 
+    /** Hanya tanda hubung, spasi, dan karakter tak terlihat yang dirapikan. Aturan jenis lain tidak berlaku di sini. */
+    private function normalizeCaseNumber(#[SensitiveParameter] string $value): ?string
+    {
+        $text = preg_replace(['/\p{Default_Ignorable_Code_Point}+/u', '/\p{Pd}/u', '/[\p{Z}\p{Cc}]+/u'], ['', '-', ' '], $value);
+
+        if ($text === null) {
+            throw new InvalidSensitiveValue($this, 'teksnya rusak, bukan UTF-8');
+        }
+
+        $text = trim($text, ' ');
+
+        if ($text === '') {
+            return null;
+        }
+
+        $reason = match (true) {
+            // Bukan \w dan \d, supaya huruf dan angka di luar ASCII tidak pernah lolos.
+            preg_match('#\A[0-9A-Za-z .,/():-]+\z#', $text) !== 1 => 'hanya boleh berisi huruf, angka, spasi, dan tanda . , / - ( ) :',
+            strlen($text) > 100 => 'lebih dari 100 karakter',
+            preg_match('/[0-9]/', $text) !== 1 => 'tidak memuat angka',
+            default => null,
+        };
+
+        return $reason === null ? $text : throw new InvalidSensitiveValue($this, $reason);
+    }
+
     /** Bentuk baku untuk mencari. Null berarti tidak ada hasil, karena masukannya kosong atau salah format. */
     public function normalizeForSearch(#[SensitiveParameter] mixed $value): ?string
     {
@@ -118,10 +151,15 @@ enum SensitiveValue: string
 
     /**
      * Bentuk untuk menghitung blind index, dari hasil normalize(). NPWP 15 digit sama dengan nol ditambah nomor itu
-     * (PMK 112/PMK.03/2022 Pasal 7 ayat (2)), jadi keduanya harus saling ditemukan.
+     * (PMK 112/PMK.03/2022 Pasal 7 ayat (2)), jadi keduanya harus saling ditemukan. Nomor perkara ditemukan tanpa
+     * membedakan besar huruf dan pemisahnya, tetapi 1/23 dan 12/3 tetap berbeda.
      */
     public function indexForm(#[SensitiveParameter] string $normalized): string
     {
+        if ($this === self::CaseNumber) {
+            return trim((string) preg_replace('/[^0-9A-Z]+/', ' ', strtoupper($normalized)));
+        }
+
         return $this === self::Npwp && strlen($normalized) === 15 ? "0{$normalized}" : $normalized;
     }
 
@@ -156,6 +194,7 @@ enum SensitiveValue: string
             self::Passport => 'Nomor paspor',
             self::ResidencePermit => 'Nomor izin tinggal',
             self::Npwp => 'NPWP',
+            self::CaseNumber => 'Nomor perkara',
         };
     }
 }

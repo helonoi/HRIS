@@ -61,7 +61,7 @@ final class AlatUjiKunciKolom
     {
         $rahasia = array_map(fn (string $kunci): string => substr($kunci, 7), array_values(config('pii')));
 
-        foreach (['employees', 'uji_kunci_arsip', 'uji_kunci_setoran'] as $tabel) {
+        foreach (['employees', 'retention_holds', 'uji_kunci_arsip', 'uji_kunci_setoran'] as $tabel) {
             foreach (DB::getSchemaBuilder()->hasTable($tabel) ? DB::table($tabel)->get() : [] as $baris) {
                 foreach ((array) $baris as $kolom => $isi) {
                     if ($isi !== null && isset($baris->{"{$kolom}_index"})) {
