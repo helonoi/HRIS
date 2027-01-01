@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Contracts\Enums\ContractType;
 use App\Modules\Contracts\Exceptions\ContractRejected;
 use App\Modules\Contracts\Models\EmploymentContract;
+use App\Modules\Contracts\Services\ContractChange;
 use App\Modules\Organization\Models\Employee;
 use App\Modules\Organization\Models\LegalEntity;
 use DateTimeInterface;
@@ -30,9 +31,9 @@ final readonly class SaveEmploymentContract
      */
     public function handle(Employee $employee, LegalEntity $legalEntity, ContractType $type, DateTimeInterface $startsOn, ?DateTimeInterface $endsOn, ?DateTimeInterface $probationEndsOn, User $recorder): EmploymentContract
     {
-        $start = self::day($startsOn);
-        $end = $endsOn === null ? null : self::day($endsOn);
-        $probationEnd = $probationEndsOn === null ? null : self::day($probationEndsOn);
+        $start = ContractChange::day($startsOn);
+        $end = $endsOn === null ? null : ContractChange::day($endsOn);
+        $probationEnd = $probationEndsOn === null ? null : ContractChange::day($probationEndsOn);
 
         $problem = match (true) {
             $type === ContractType::FixedTerm && $end === null => 'PKWT wajib punya tanggal berakhir.',
@@ -49,8 +50,7 @@ final readonly class SaveEmploymentContract
 
         try {
             return DB::transaction(function () use ($employee, $legalEntity, $type, $start, $end, $probationEnd, $recorder): EmploymentContract {
-                // Dua kontrak yang ditambah bersamaan bisa saling menunggu di constraint-nya, jadi antre di karyawannya dulu.
-                Employee::query()->whereKey($employee->id)->lock('for no key update')->value('id');
+                ContractChange::queue($employee->id);
 
                 return EmploymentContract::query()->forceCreate([
                     'employee_id' => $employee->id, 'legal_entity_id' => $legalEntity->id, 'type' => $type,
@@ -62,12 +62,5 @@ final readonly class SaveEmploymentContract
                 ? new ContractRejected('Karyawan ini sudah punya kontrak di rentang tanggal itu. Kontrak baru paling cepat mulai sehari setelah kontrak lama berakhir, dan harus berakhir sebelum kontrak berikutnya mulai.')
                 : $exception;
         }
-    }
-
-    /** Tanggal yang tertulis di objek, tanpa konversi zona waktu. Jam lain berarti tanggalnya mungkin sudah bergeser hari. */
-    private static function day(DateTimeInterface $date): string
-    {
-        return $date->format('H:i:s.u') === '00:00:00.000000' ? $date->format('Y-m-d')
-            : throw new InvalidArgumentException('Tanggal kontrak tidak boleh membawa jam.');
     }
 }
