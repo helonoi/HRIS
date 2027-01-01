@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Core\Modules;
 
-use App\Modules\Core\Contracts\RetainedData;
+use App\Modules\Core\Contracts\RetentionType;
 use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Resources\Resource;
@@ -44,15 +44,15 @@ final readonly class ModuleFinder
     /**
      * Jenis data yang punya masa simpan, di Services/ termasuk subfoldernya.
      *
-     * @return list<class-string<RetainedData>>
+     * @return list<class-string<RetentionType>>
      *
      * @throws InvalidModule
      */
-    public function retainedData(): array
+    public function retentionTypes(): array
     {
         return array_values(array_filter(
             iterator_to_array($this->classes('Services')),
-            fn (string $class): bool => is_subclass_of($class, RetainedData::class) && ! new ReflectionClass($class)->isAbstract(),
+            fn (string $class): bool => is_subclass_of($class, RetentionType::class) && ! new ReflectionClass($class)->isAbstract(),
         ));
     }
 

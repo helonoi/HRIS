@@ -13,4 +13,9 @@ final class CatatanContoh extends DataSimpanDasar
     {
         return 'Catatan fiktif';
     }
+
+    public function startDescription(): string
+    {
+        return 'sejak catatan dibuat';
+    }
 }
